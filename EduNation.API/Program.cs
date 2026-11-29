@@ -78,6 +78,14 @@ if (!builder.Environment.IsEnvironment("Testing")
         "EduNation must connect to SQL Server using the dedicated edunation_app principal and a secret-managed password.");
 }
 
+if (!builder.Environment.IsDevelopment()
+    && !builder.Environment.IsEnvironment("Testing")
+    && databaseConnection.TrustServerCertificate)
+{
+    throw new InvalidOperationException(
+        "Production must validate the SQL Server TLS certificate. Set TrustServerCertificate=False and configure a trusted server certificate.");
+}
+
 // Add services to the container.
 
 builder.Services.AddControllers();
