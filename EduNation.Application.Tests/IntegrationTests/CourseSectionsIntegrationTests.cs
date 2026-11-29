@@ -13,6 +13,7 @@ namespace EduNation.Application.Tests.Integration
     {
         private readonly CustomWebApplicationFactory _factory = new();
         private readonly HttpClient _client;
+        private int _periodSequence;
 
         public CourseSectionsIntegrationTests()
         {
@@ -34,7 +35,8 @@ namespace EduNation.Application.Tests.Integration
 
             var createResponse = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = course.Id,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = course.Id,
                 AcademicPeriodId = period.Id,
                 TeacherId = teacher.Id,
                 Code = "sec-1",
@@ -52,7 +54,8 @@ namespace EduNation.Application.Tests.Integration
 
             var updateResponse = await _client.PutAsJsonAsync($"/api/coursesections/{created.Id}", new CourseSectionRequest
             {
-                CourseId = course.Id,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = course.Id,
                 AcademicPeriodId = period.Id,
                 TeacherId = teacher.Id,
                 Code = "sec-2",
@@ -80,7 +83,8 @@ namespace EduNation.Application.Tests.Integration
 
             var response = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = course.Id,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = course.Id,
                 AcademicPeriodId = period.Id,
                 TeacherId = teacher.Id,
                 Code = " sec-1 ",
@@ -99,7 +103,8 @@ namespace EduNation.Application.Tests.Integration
 
             var response = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = course.Id,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = course.Id,
                 AcademicPeriodId = period.Id,
                 TeacherId = teacher.Id,
                 Code = "SEC-1",
@@ -118,7 +123,8 @@ namespace EduNation.Application.Tests.Integration
 
             var response = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = Guid.NewGuid(),
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = Guid.NewGuid(),
                 AcademicPeriodId = period.Id,
                 TeacherId = teacher.Id,
                 Code = "SEC-1",
@@ -205,12 +211,13 @@ namespace EduNation.Application.Tests.Integration
 
         private async Task<AcademicPeriodResponse> CreatePeriodAsync()
         {
+            var startDate = new DateOnly(2025, 1, 1).AddYears(_periodSequence++);
             var response = await _client.PostAsJsonAsync("/api/academicperiods", new AcademicPeriodRequest
             {
                 Code = $"FALL-{Guid.NewGuid():N}".Substring(0, 10),
-                Name = "Fall 2025",
-                StartDate = new DateOnly(2025, 9, 1),
-                EndDate = new DateOnly(2025, 12, 15)
+                Name = $"Academic period {_periodSequence}",
+                StartDate = startDate,
+                EndDate = startDate.AddMonths(6).AddDays(-1)
             });
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<AcademicPeriodResponse>())!;
@@ -232,7 +239,8 @@ namespace EduNation.Application.Tests.Integration
         {
             var response = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = courseId,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = courseId,
                 AcademicPeriodId = periodId,
                 TeacherId = teacherId,
                 Code = code,

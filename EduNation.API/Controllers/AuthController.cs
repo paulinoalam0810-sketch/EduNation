@@ -1,237 +1,592 @@
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using EduNation.Infrastructure.Persistence;
+using EduNation.API.Security;
+using EduNation.API.Services;
+using EduNation.Application.Abstractions.Persistence;
+using EduNation.Domain.Entities;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
 
-namespace EduNation.API.Controllers
+namespace EduNation.API.Controllers;
+
+[ApiController]
+[Route("api/auth")]
+[Authorize]
+[EnableRateLimiting("auth")]
+public sealed class AuthController : ControllerBase
 {
-    [Route("api/auth")]
-    [ApiController]
-    public class AuthController : ControllerBase
+    private readonly UserManager<IdentityUser> _userManager;
+    private readonly SignInManager<IdentityUser> _signInManager;
+    private readonly IConfiguration _configuration;
+    private readonly IAuthPersistenceRepository _authRepository;
+    private readonly RefreshTokenService _refreshTokens;
+    private readonly EduNation.Application.Abstractions.Persistence.IEmailSender _emailSender;
+    private readonly IOptionsMonitor<JwtBearerOptions> _jwtBearerOptions;
+    private readonly IWebHostEnvironment _environment;
+
+    private const string DevelopmentRefreshCookieName = "EduNation.RefreshToken";
+    private const string ProductionRefreshCookieName = "__Secure-EduNation.RefreshToken";
+
+    public AuthController(
+        UserManager<IdentityUser> userManager,
+        SignInManager<IdentityUser> signInManager,
+        IConfiguration configuration,
+        IAuthPersistenceRepository authRepository,
+        RefreshTokenService refreshTokens,
+        EduNation.Application.Abstractions.Persistence.IEmailSender emailSender,
+        IOptionsMonitor<JwtBearerOptions> jwtBearerOptions,
+        IWebHostEnvironment environment)
     {
-        private readonly UserManager<IdentityUser> _userManager;
-        private readonly SignInManager<IdentityUser> _signInManager;
-        private readonly RoleManager<IdentityRole> _roleManager;
-        private readonly IConfiguration _configuration;
-        private readonly ApplicationDbContext _dbContext;
+        _userManager = userManager;
+        _signInManager = signInManager;
+        _configuration = configuration;
+        _authRepository = authRepository;
+        _refreshTokens = refreshTokens;
+        _emailSender = emailSender;
+        _jwtBearerOptions = jwtBearerOptions;
+        _environment = environment;
+    }
 
-        public AuthController(
-            UserManager<IdentityUser> userManager,
-            SignInManager<IdentityUser> signInManager,
-            RoleManager<IdentityRole> roleManager,
-            IConfiguration configuration,
-            ApplicationDbContext dbContext)
+    [HttpPost("register")]
+    [AllowAnonymous]
+    public IActionResult Register()
+        => StatusCode(StatusCodes.Status410Gone, new { error = "Public registration is disabled. An invitation is required to create an EduNation account." });
+
+    [HttpPost("mfa/setup")]
+    [AllowAnonymous]
+    public async Task<IActionResult> SetupMfa([FromBody] MfaSetupRequest request)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+            return BadRequest();
+
+        var user = await _userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
+            return Unauthorized();
+
+        var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
+        var hasInstitutionAdminRole = await _authRepository
+            .HasActiveInstitutionAdministratorMembershipAsync(user.Id, HttpContext.RequestAborted);
+        if (!isSuperAdmin && !hasInstitutionAdminRole) return Forbid();
+        if (user.TwoFactorEnabled) return Conflict(new { error = "MFA is already enabled." });
+
+        await _userManager.ResetAuthenticatorKeyAsync(user);
+        var key = await _userManager.GetAuthenticatorKeyAsync(user);
+        if (string.IsNullOrWhiteSpace(key)) return Problem("Could not initialize the authenticator key.");
+
+        var issuer = _configuration["Jwt:Issuer"] ?? "EduNation";
+        var label = Uri.EscapeDataString($"{issuer}:{user.Email}");
+        var encodedIssuer = Uri.EscapeDataString(issuer);
+        var authenticatorUri = $"otpauth://totp/{label}?secret={key}&issuer={encodedIssuer}&digits=6";
+
+        return Ok(new { sharedKey = key, authenticatorUri });
+    }
+
+    [HttpPost("mfa/enable")]
+    [AllowAnonymous]
+    public async Task<IActionResult> EnableMfa([FromBody] MfaEnableRequest request)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Email)
+            || string.IsNullOrWhiteSpace(request.Password) || string.IsNullOrWhiteSpace(request.Code))
+            return BadRequest();
+
+        var user = await _userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
+            return Unauthorized();
+        if (user.TwoFactorEnabled)
+            return Conflict(new { error = "MFA is already enabled. Use the recovery-code management endpoint." });
+
+        var validCode = await _userManager.VerifyTwoFactorTokenAsync(
+            user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.Code);
+        if (!validCode) return BadRequest(new { error = "Authenticator code is invalid." });
+
+        var result = await _userManager.SetTwoFactorEnabledAsync(user, true);
+        if (!result.Succeeded) return BadRequest(result.Errors.Select(error => new { error.Code, error.Description }));
+        var recoveryCodes = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        return Ok(new { recoveryCodes });
+    }
+
+    [HttpPost("mfa/recovery-codes")]
+    public async Task<IActionResult> RegenerateMfaRecoveryCodes([FromBody] MfaRecoveryCodesRequest request)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.AuthenticatorCode)) return BadRequest();
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var user = string.IsNullOrWhiteSpace(userId) ? null : await _userManager.FindByIdAsync(userId);
+        if (user is null || !user.TwoFactorEnabled) return Unauthorized();
+
+        var validCode = await _userManager.VerifyTwoFactorTokenAsync(
+            user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.AuthenticatorCode);
+        if (!validCode) return Unauthorized();
+
+        var recoveryCodes = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        return Ok(new { recoveryCodes });
+    }
+
+    [HttpPost("email/resend-confirmation")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResendEmailConfirmation(
+        [FromBody] EmailRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Email)) return BadRequest();
+        var user = await _userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null || user.EmailConfirmed) return Ok(new { message = "If the account requires confirmation, instructions will be sent." });
+
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var baseUrl = _configuration["App:PublicBaseUrl"];
+        if (!string.IsNullOrWhiteSpace(baseUrl))
         {
-            _userManager = userManager;
-            _signInManager = signInManager;
-            _roleManager = roleManager;
-            _configuration = configuration;
-            _dbContext = dbContext;
+            var link = $"{baseUrl.TrimEnd('/')}/confirm-email#userId={Uri.EscapeDataString(user.Id)}&token={Uri.EscapeDataString(token)}";
+            await _emailSender.SendAsync(user.Email!, "Confirm your EduNation account",
+                    $"<p>Confirm your EduNation account:</p><p><a href=\"{System.Net.WebUtility.HtmlEncode(link)}\">Confirm email</a></p>",
+                    cancellationToken);
         }
 
-        [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
-        {
-            if (request is null)
-                return BadRequest();
+        return Ok(new { message = "If the account requires confirmation, instructions will be sent." });
+    }
 
-            var user = new IdentityUser
+    [HttpPost("email/confirm")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ConfirmEmail(
+        [FromBody] ConfirmEmailRequest request)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.UserId) || string.IsNullOrWhiteSpace(request.Token))
+            return BadRequest();
+        var user = await _userManager.FindByIdAsync(request.UserId);
+        if (user is null) return BadRequest(new { error = "Confirmation link is invalid or expired." });
+        var result = await _userManager.ConfirmEmailAsync(user, request.Token);
+        return result.Succeeded
+            ? NoContent()
+            : BadRequest(new { error = "Confirmation link is invalid or expired." });
+    }
+
+    [HttpPost("password/forgot")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] EmailRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Email)) return BadRequest();
+        var user = await _userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null || !user.EmailConfirmed)
+            return Ok(new { message = "If the account exists, password reset instructions will be sent." });
+
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var baseUrl = _configuration["App:PublicBaseUrl"];
+        if (!string.IsNullOrWhiteSpace(baseUrl))
+        {
+            var link = $"{baseUrl.TrimEnd('/')}/reset-password#email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(token)}";
+            await _emailSender.SendAsync(user.Email!, "Reset your EduNation password",
+                    $"<p>Use this secure link to reset your EduNation password:</p><p><a href=\"{System.Net.WebUtility.HtmlEncode(link)}\">Reset password</a></p>",
+                    cancellationToken);
+        }
+
+        return Ok(new { message = "If the account exists, password reset instructions will be sent." });
+    }
+
+    [HttpPost("password/reset")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Email)
+            || string.IsNullOrWhiteSpace(request.Token) || string.IsNullOrWhiteSpace(request.NewPassword))
+            return BadRequest();
+
+        var user = await _userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null) return BadRequest(new { error = "Password reset link is invalid or expired." });
+
+        var result = await _userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
+        if (!result.Succeeded)
+            return BadRequest(result.Errors.Select(error => new { error.Code, error.Description }));
+
+        await _userManager.UpdateSecurityStampAsync(user);
+        await _refreshTokens.RevokeAllAsync(user.Id, cancellationToken);
+        await RevokeSuperAdminGrantsAsync(user.Id, "SuperAdmin password was reset.", cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("password/change")]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.CurrentPassword)
+            || string.IsNullOrWhiteSpace(request.NewPassword)) return BadRequest();
+
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var user = string.IsNullOrWhiteSpace(userId) ? null : await _userManager.FindByIdAsync(userId);
+        if (user is null) return Unauthorized();
+
+        var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+            return BadRequest(result.Errors.Select(error => new { error.Code, error.Description }));
+
+        await _userManager.UpdateSecurityStampAsync(user);
+        await _refreshTokens.RevokeAllAsync(user.Id, cancellationToken);
+        await RevokeSuperAdminGrantsAsync(user.Id, "SuperAdmin password was changed.", cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("login")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+            return BadRequest();
+
+        var user = await _userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null || !user.EmailConfirmed) return Unauthorized();
+
+        var passwordResult = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (!passwordResult.Succeeded) return Unauthorized();
+
+        var globalRoles = await _userManager.GetRolesAsync(user);
+        var isSuperAdmin = globalRoles.Contains("SuperAdmin", StringComparer.Ordinal);
+        var memberships = await GetActiveMemberships(user.Id, cancellationToken);
+
+        var hasAdministrativeRole = isSuperAdmin || memberships.Any(item =>
+            item.RoleNames.Any(role =>
+                string.Equals(role, "Owner", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(role, "Coordinator", StringComparison.OrdinalIgnoreCase)));
+
+        if (hasAdministrativeRole)
+        {
+            if (!user.TwoFactorEnabled)
+                return Ok(new { requiresMfaSetup = true, user.Id, user.Email });
+
+            if (string.IsNullOrWhiteSpace(request.TwoFactorCode)
+                && string.IsNullOrWhiteSpace(request.RecoveryCode))
+                return Ok(new { requiresMfa = true, user.Id, user.Email });
+
+            var validAuthenticatorCode = !string.IsNullOrWhiteSpace(request.TwoFactorCode)
+                && await _userManager.VerifyTwoFactorTokenAsync(
+                    user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.TwoFactorCode);
+            var validRecoveryCode = !validAuthenticatorCode
+                && !string.IsNullOrWhiteSpace(request.RecoveryCode)
+                && (await _userManager.RedeemTwoFactorRecoveryCodeAsync(user, request.RecoveryCode)).Succeeded;
+            if (!validAuthenticatorCode && !validRecoveryCode) return Unauthorized();
+        }
+
+        Guid? requestedInstitutionId = request.InstitutionId;
+        if (!requestedInstitutionId.HasValue
+            && Guid.TryParse(Request.Headers["X-Institution-Id"], out var headerInstitutionId))
+            requestedInstitutionId = headerInstitutionId;
+
+        if (isSuperAdmin && !requestedInstitutionId.HasValue)
+            return await CreateSession(user, null, ["SuperAdmin"], true, cancellationToken);
+
+        if (requestedInstitutionId.HasValue)
+        {
+            if (!Guid.TryParse(Request.Headers["X-Institution-Id"], out var loginScope)
+                || loginScope != requestedInstitutionId.Value) return BadRequest();
+
+            var selected = memberships.SingleOrDefault(item => item.InstitutionId == requestedInstitutionId.Value);
+            if (selected is null) return Forbid();
+            return await CreateSession(user, selected.InstitutionId, selected.RoleNames, isSuperAdmin: false, cancellationToken);
+        }
+
+        if (memberships.Count > 0)
+        {
+            return Ok(new
             {
-                UserName = request.Email,
-                Email = request.Email,
-                EmailConfirmed = true
-            };
-
-            var result = await _userManager.CreateAsync(user, request.Password);
-            if (!result.Succeeded)
-                return BadRequest(result.Errors);
-
-            const string role = "Student";
-            if (!await _roleManager.RoleExistsAsync(role))
-                await _roleManager.CreateAsync(new IdentityRole(role));
-
-            await _userManager.AddToRoleAsync(user, role);
-
-            return CreatedAtAction(nameof(Me), new { }, new { user.Id, user.Email, role });
-        }
-
-        [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
-        {
-            if (request is null)
-                return BadRequest();
-
-            var user = await _userManager.FindByEmailAsync(request.Email);
-            if (user is null)
-                return Unauthorized();
-
-            var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
-            if (!result.Succeeded)
-                return Unauthorized();
-
-            var memberships = await _dbContext.UserInstitutions
-                .Where(ui => ui.UserId == user.Id)
-                .ToListAsync(cancellationToken);
-
-            var globalRoles = await _userManager.GetRolesAsync(user);
-            Guid? activeInstitutionId = memberships.FirstOrDefault()?.InstitutionId;
-            var activeRole = memberships.FirstOrDefault()?.Role ?? globalRoles.FirstOrDefault() ?? "Student";
-            var allowedInstitutions = memberships.Select(m => m.InstitutionId).ToList();
-
-            var token = GenerateJwtToken(user, activeInstitutionId, activeRole, allowedInstitutions);
-
-            return Ok(new { token, user.Id, user.Email, roles = globalRoles, activeInstitutionId, activeRole, allowedInstitutions });
-        }
-
-        [HttpGet("me")]
-        [Microsoft.AspNetCore.Authorization.Authorize]
-        public async Task<IActionResult> Me()
-        {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrWhiteSpace(userId))
-                return Unauthorized();
-
-            var user = await _userManager.FindByIdAsync(userId);
-            if (user is null)
-                return Unauthorized();
-
-            var roles = await _userManager.GetRolesAsync(user);
-            var institutionId = User.FindFirstValue("institution_id");
-            var institutionRole = User.FindFirstValue("institution_role");
-
-            return Ok(new { user.Id, user.Email, roles, institutionId, institutionRole });
-        }
-
-        [HttpGet("institutions")]
-        [Microsoft.AspNetCore.Authorization.Authorize]
-        public async Task<IActionResult> GetUserInstitutions(CancellationToken cancellationToken)
-        {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrWhiteSpace(userId))
-                return Unauthorized();
-
-            var memberships = await (
-                from ui in _dbContext.UserInstitutions
-                where ui.UserId == userId
-                join i in _dbContext.Institutions on ui.InstitutionId equals i.Id
-                select new
+                requiresInstitutionSelection = true,
+                user.Id,
+                user.Email,
+                institutions = memberships.Select(item => new
                 {
-                    ui.InstitutionId,
-                    ui.Role,
-                    i.Name,
-                    i.Code,
-                    i.IsActive
-                }).ToListAsync(cancellationToken);
-
-            return Ok(memberships);
+                    item.InstitutionId,
+                    item.Name,
+                    item.Code
+                })
+            });
         }
 
-        [HttpPost("switch-institution")]
-        [Microsoft.AspNetCore.Authorization.Authorize]
-        public async Task<IActionResult> SwitchInstitution([FromBody] SwitchInstitutionRequest request, CancellationToken cancellationToken)
+        return Unauthorized();
+    }
+
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null) return BadRequest();
+        if (!string.Equals(Request.Headers["X-EduNation-Client"], "web", StringComparison.Ordinal))
+            return StatusCode(StatusCodes.Status403Forbidden);
+        var rawRefreshToken = Request.Cookies[GetRefreshCookieName()];
+        if (string.IsNullOrWhiteSpace(rawRefreshToken)) return Unauthorized();
+
+        var userId = await _refreshTokens.GetUserIdAsync(rawRefreshToken, cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null || !user.EmailConfirmed) return Unauthorized();
+
+        var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
+        var memberships = await GetActiveMemberships(user.Id, cancellationToken);
+        Guid? institutionId = request.InstitutionId;
+        IReadOnlyCollection<string> roles;
+
+        if (institutionId.HasValue)
         {
-            if (request is null)
-                return BadRequest();
+            if (!Guid.TryParse(Request.Headers["X-Institution-Id"], out var refreshScope)
+                || refreshScope != institutionId.Value) return BadRequest();
 
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrWhiteSpace(userId))
-                return Unauthorized();
+            var selected = memberships.SingleOrDefault(item => item.InstitutionId == institutionId.Value);
+            if (selected is null) return Forbid();
+            roles = selected.RoleNames;
+        }
+        else if (isSuperAdmin)
+        {
+            roles = ["SuperAdmin"];
+        }
+        else
+        {
+            return BadRequest(new { error = "InstitutionId is required to refresh an institution-scoped session." });
+        }
 
+        var rotated = await _refreshTokens.RotateAsync(
+            rawRefreshToken,
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+        if (rotated is null) return Unauthorized();
+
+        SetRefreshTokenCookie(rotated.Value.RawToken);
+        var accessToken = GenerateAccessToken(user, institutionId, roles, isSuperAdmin);
+        return Ok(new
+        {
+            token = accessToken,
+            tokenType = "Bearer",
+            expiresIn = 900
+        });
+    }
+
+    [HttpGet("me")]
+    public async Task<IActionResult> Me()
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null) return Unauthorized();
+
+        return Ok(new
+        {
+            user.Id,
+            user.Email,
+            roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).Distinct().ToArray(),
+            institutionId = User.FindFirstValue("institution_id"),
+            institutionRole = User.FindFirstValue("institution_role")
+        });
+    }
+
+    [HttpGet("institutions")]
+    public async Task<IActionResult> GetUserInstitutions(CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+        var memberships = await GetActiveMemberships(userId, cancellationToken);
+        return Ok(memberships.Select(item => new
+        {
+            item.InstitutionId,
+            item.Name,
+            item.Code
+        }));
+    }
+
+    [HttpPost("switch-institution")]
+    public async Task<IActionResult> SwitchInstitution(
+        [FromBody] SwitchInstitutionRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null || request.InstitutionId == Guid.Empty) return BadRequest();
+        if (!Guid.TryParse(Request.Headers["X-Institution-Id"], out var requestedScope)
+            || requestedScope != request.InstitutionId) return BadRequest();
+
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null) return Unauthorized();
+
+        var institutionIsActive = await _authRepository.IsInstitutionActiveAsync(
+            request.InstitutionId, cancellationToken);
+        if (!institutionIsActive) return NotFound();
+
+        var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
+        var membership = (await GetActiveMemberships(userId, cancellationToken))
+            .SingleOrDefault(item => item.InstitutionId == request.InstitutionId);
+        if (membership is null && !isSuperAdmin) return Forbid();
+
+        if (isSuperAdmin)
+        {
+            if (string.IsNullOrWhiteSpace(request.Reason)
+                || request.Reason.Trim().Length < 10
+                || request.Reason.Trim().Length > 500)
+                return BadRequest(new { error = "SuperAdmin access requires a reason of 10 to 500 characters." });
+
+            await _refreshTokens.RevokeAllAsync(userId, cancellationToken);
+            await RevokeSuperAdminGrantsAsync(
+                userId, request.Reason, cancellationToken);
+            var grant = new SuperAdminAccessGrant(
+                userId,
+                request.InstitutionId,
+                request.Reason,
+                DateTimeOffset.UtcNow.AddMinutes(15));
+
+            await _authRepository.AddSuperAdminAccessGrantAsync(
+                grant, request.Reason, cancellationToken);
+            return await CreateSession(
+                user,
+                request.InstitutionId,
+                membership?.RoleNames ?? ["SuperAdmin"],
+                isSuperAdmin: true,
+                cancellationToken,
+                superAdminGrantId: grant.Id);
+        }
+
+        await _refreshTokens.RevokeAllAsync(userId, cancellationToken);
+        return await CreateSession(
+            user, request.InstitutionId, membership!.RoleNames, isSuperAdmin: false, cancellationToken);
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        if (!string.Equals(Request.Headers["X-EduNation-Client"], "web", StringComparison.Ordinal))
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var refreshToken = Request.Cookies[GetRefreshCookieName()];
+        if (string.IsNullOrWhiteSpace(userId) && !string.IsNullOrWhiteSpace(refreshToken))
+            userId = await _refreshTokens.GetUserIdAsync(refreshToken, cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
             var user = await _userManager.FindByIdAsync(userId);
-            if (user is null)
-                return Unauthorized();
+            if (user is not null) await _userManager.UpdateSecurityStampAsync(user);
+            await _refreshTokens.RevokeAllAsync(userId, cancellationToken);
+            await RevokeSuperAdminGrantsAsync(
+                userId, "User ended the current session.", cancellationToken);
+        }
+        ClearRefreshTokenCookie();
+        return NoContent();
+    }
 
-            var institution = await _dbContext.Institutions
-                .FirstOrDefaultAsync(i => i.Id == request.InstitutionId && i.IsActive, cancellationToken);
-
-            if (institution is null)
-                return NotFound();
-
-            var membership = await _dbContext.UserInstitutions
-                .FirstOrDefaultAsync(ui => ui.UserId == userId && ui.InstitutionId == request.InstitutionId, cancellationToken);
-
-            var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
-            if (membership is null && !isSuperAdmin)
-                return Forbid();
-
-            var role = membership?.Role ?? "SuperAdmin";
-
-            var allowedInstitutions = await _dbContext.UserInstitutions
-                .Where(ui => ui.UserId == userId)
-                .Select(ui => ui.InstitutionId)
-                .ToListAsync(cancellationToken);
-
-            var token = GenerateJwtToken(user, request.InstitutionId, role, allowedInstitutions);
-
-            return Ok(new { token, institutionId = request.InstitutionId, role, allowedInstitutions });
+    private async Task<IActionResult> CreateSession(
+        IdentityUser user, Guid? institutionId, IReadOnlyCollection<string> roles,
+        bool isSuperAdmin, CancellationToken cancellationToken, Guid? superAdminGrantId = null)
+    {
+        var accessToken = GenerateAccessToken(user, institutionId, roles, isSuperAdmin, superAdminGrantId);
+        if (!superAdminGrantId.HasValue)
+        {
+            var refresh = await _refreshTokens.IssueAsync(
+                user.Id, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+            SetRefreshTokenCookie(refresh.RawToken);
+        }
+        else
+        {
+            ClearRefreshTokenCookie();
         }
 
-        [HttpPost("logout")]
-        [Microsoft.AspNetCore.Authorization.Authorize]
-        public IActionResult Logout()
+        return Ok(new
         {
-            return NoContent();
-        }
+            token = accessToken,
+            tokenType = "Bearer",
+            expiresIn = 900,
+            user.Id,
+            user.Email,
+            roles,
+            activeInstitutionId = institutionId
+        });
+    }
 
-        private string GenerateJwtToken(IdentityUser user, Guid? activeInstitutionId, string role, IEnumerable<Guid> allowedInstitutions)
+    private string GetRefreshCookieName()
+        => _environment.IsDevelopment()
+            ? DevelopmentRefreshCookieName
+            : ProductionRefreshCookieName;
+
+    private void SetRefreshTokenCookie(string rawToken)
+    {
+        Response.Cookies.Append(GetRefreshCookieName(), rawToken, new CookieOptions
         {
-            var key = _configuration["Jwt:Key"] ?? "EduNationDevelopmentKey_ChangeMe_1234567890!";
-            var issuer = _configuration["Jwt:Issuer"] ?? "EduNation";
-            var audience = _configuration["Jwt:Audience"] ?? "EduNation";
-            var expiresMinutes = int.TryParse(_configuration["Jwt:ExpiresMinutes"], out var m) ? m : 60;
+            HttpOnly = true,
+            Secure = Request.IsHttps || !_environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/auth",
+            Expires = DateTimeOffset.UtcNow.AddDays(7),
+            IsEssential = true
+        });
+    }
 
-            var claims = new List<Claim>
-            {
-                new Claim(ClaimTypes.NameIdentifier, user.Id),
-                new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
-                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-            };
+    private void ClearRefreshTokenCookie()
+    {
+        Response.Cookies.Delete(GetRefreshCookieName(), new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps || !_environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/auth",
+            IsEssential = true
+        });
+    }
 
+    private Task RevokeSuperAdminGrantsAsync(
+        string userId, string reason, CancellationToken cancellationToken)
+        => _authRepository.RevokeSuperAdminGrantsAsync(userId, reason, cancellationToken);
+
+    private async Task<List<ActiveInstitutionMembership>> GetActiveMemberships(
+        string userId, CancellationToken cancellationToken)
+        => (await _authRepository.GetActiveMembershipsAsync(userId, cancellationToken)).ToList();
+
+    private string GenerateAccessToken(
+        IdentityUser user, Guid? institutionId, IEnumerable<string> roles,
+        bool isSuperAdmin, Guid? superAdminGrantId = null)
+    {
+        var validationParameters = _jwtBearerOptions.Get(JwtBearerDefaults.AuthenticationScheme)
+            .TokenValidationParameters;
+        var signingKey = validationParameters.IssuerSigningKey as SymmetricSecurityKey
+            ?? throw new InvalidOperationException("JWT signing key is not configured.");
+        var issuer = validationParameters.ValidIssuer ?? "EduNation";
+        var audience = validationParameters.ValidAudience ?? "EduNation";
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id),
+            new(ClaimTypes.Email, user.Email ?? string.Empty),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+            new("security_stamp", user.SecurityStamp ?? string.Empty)
+        };
+
+        var roleList = roles.Distinct(StringComparer.Ordinal).ToList();
+        if (isSuperAdmin && (!institutionId.HasValue || superAdminGrantId.HasValue))
+            roleList.Add("SuperAdmin");
+        if (superAdminGrantId.HasValue)
+            claims.Add(new Claim("superadmin_access_id", superAdminGrantId.Value.ToString()));
+        foreach (var role in roleList.Distinct(StringComparer.Ordinal))
             claims.Add(new Claim(ClaimTypes.Role, role));
 
-            if (activeInstitutionId.HasValue)
-            {
-                claims.Add(new Claim("institution_id", activeInstitutionId.Value.ToString()));
-            }
-
-            foreach (var institutionId in allowedInstitutions)
-            {
-                claims.Add(new Claim("institution_ids", institutionId.ToString()));
-            }
-
-            var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
-            var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
-
-            var token = new JwtSecurityToken(
-                issuer: issuer,
-                audience: audience,
-                claims: claims,
-                expires: DateTime.UtcNow.AddMinutes(expiresMinutes),
-                signingCredentials: credentials);
-
-            return new JwtSecurityTokenHandler().WriteToken(token);
+        if (institutionId.HasValue)
+        {
+            claims.Add(new Claim("institution_id", institutionId.Value.ToString()));
+            claims.Add(new Claim("institution_role", roleList.FirstOrDefault(role => role != "SuperAdmin") ?? "SuperAdmin"));
         }
+
+        var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
+        var token = new JwtSecurityToken(
+            issuer, audience, claims, DateTime.UtcNow, DateTime.UtcNow.AddMinutes(15), credentials);
+        return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public class RegisterRequest
-    {
-        public string Email { get; set; } = string.Empty;
-        public string Password { get; set; } = string.Empty;
-        public string? Role { get; set; }
-    }
-
-    public class LoginRequest
-    {
-        public string Email { get; set; } = string.Empty;
-        public string Password { get; set; } = string.Empty;
-    }
-
-    public class SwitchInstitutionRequest
-    {
-        public Guid InstitutionId { get; set; }
-    }
+    private sealed record ActiveMembership(Guid InstitutionId, string Name, string Code, IReadOnlyCollection<string> RoleNames);
+    public sealed record MfaSetupRequest(string Email, string Password);
+    public sealed record MfaEnableRequest(string Email, string Password, string Code);
+    public sealed record MfaRecoveryCodesRequest(string AuthenticatorCode);
+    public sealed record EmailRequest(string Email);
+    public sealed record ConfirmEmailRequest(string UserId, string Token);
+    public sealed record ResetPasswordRequest(string Email, string Token, string NewPassword);
+    public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+    public sealed record LoginRequest(string Email, string Password, Guid? InstitutionId = null, string? TwoFactorCode = null, string? RecoveryCode = null);
+    public sealed record RefreshRequest(Guid? InstitutionId = null);
+    public sealed record SwitchInstitutionRequest(Guid InstitutionId, string? Reason = null);
 }

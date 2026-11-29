@@ -1,3 +1,4 @@
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EduNation.Application.AcademicPeriods;
 
@@ -6,6 +7,7 @@ namespace EduNation.API.Controllers
     [Route("api/academicperiods")]
     [Route("api/academic-periods")]
     [ApiController]
+    [Authorize(Policy = "Permission:academic-periods.read")]
     public class AcademicPeriodsController : ControllerBase
     {
         private readonly CreateAcademicPeriodUseCase _createAcademicPeriodUseCase;
@@ -28,6 +30,7 @@ namespace EduNation.API.Controllers
             _deactivateAcademicPeriodUseCase = deactivateAcademicPeriodUseCase;
         }
 
+        [Authorize(Policy = "Permission:academic-periods.manage")]
         [HttpPost]
         public async Task<IActionResult> CreateAcademicPeriod(AcademicPeriodRequest request, CancellationToken cancellationToken)
         {
@@ -49,6 +52,7 @@ namespace EduNation.API.Controllers
             return Ok(academicPeriods);
         }
 
+        [Authorize(Policy = "Permission:academic-periods.manage")]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> UpdateAcademicPeriod(Guid id, AcademicPeriodRequest request, CancellationToken cancellationToken)
         {
@@ -56,6 +60,7 @@ namespace EduNation.API.Controllers
             return Ok(academicPeriod);
         }
 
+        [Authorize(Policy = "Permission:academic-periods.manage")]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> DeactivateAcademicPeriod(Guid id, CancellationToken cancellationToken)
         {

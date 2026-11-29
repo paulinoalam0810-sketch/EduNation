@@ -1,3 +1,4 @@
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EduNation.Application.CourseSections;
 
@@ -6,6 +7,7 @@ namespace EduNation.API.Controllers
     [Route("api/coursesections")]
     [Route("api/course-sections")]
     [ApiController]
+    [Authorize(Policy = "Permission:courses.read")]
     public class CourseSectionsController : ControllerBase
     {
         private readonly CreateCourseSectionUseCase _createUseCase;
@@ -46,6 +48,7 @@ namespace EduNation.API.Controllers
             _deactivateUseCase = deactivateUseCase;
         }
 
+        [Authorize(Policy = "Permission:courses.manage")]
         [HttpPost]
         public async Task<IActionResult> Create(CourseSectionRequest request, CancellationToken cancellationToken)
         {
@@ -104,6 +107,7 @@ namespace EduNation.API.Controllers
             return Ok(await _getByTeacherUseCase.ExecuteAsync(teacherId, cancellationToken));
         }
 
+        [Authorize(Policy = "Permission:courses.manage")]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> Update(Guid id, CourseSectionRequest request, CancellationToken cancellationToken)
         {
@@ -111,6 +115,7 @@ namespace EduNation.API.Controllers
             return Ok(result);
         }
 
+        [Authorize(Policy = "Permission:courses.manage")]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
         {

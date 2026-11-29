@@ -10,6 +10,7 @@ namespace EduNation.Application.Tests.Integration
     {
         private readonly CustomWebApplicationFactory _factory = new();
         private readonly HttpClient _client;
+        private int _periodSequence;
 
         public AcademicPeriodsIntegrationTests()
         {
@@ -123,9 +124,13 @@ namespace EduNation.Application.Tests.Integration
 
         private async Task<AcademicPeriodResponse> CreatePeriodAsync(string code)
         {
+            var startDate = new DateOnly(2025, 1, 1).AddYears(_periodSequence++);
             var response = await _client.PostAsJsonAsync("/api/academicperiods", new AcademicPeriodRequest
             {
-                Code = code, Name = $"Period {code}", StartDate = new DateOnly(2025, 9, 1), EndDate = new DateOnly(2025, 12, 15)
+                Code = code,
+                Name = $"Period {code}",
+                StartDate = startDate,
+                EndDate = startDate.AddMonths(6).AddDays(-1)
             });
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             return Assert.IsType<AcademicPeriodResponse>(await response.Content.ReadFromJsonAsync<AcademicPeriodResponse>());

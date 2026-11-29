@@ -1,9 +1,15 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using EduNation.API.Exceptions;
+using EduNation.API.Services;
 using System.Text;
+using System.Security.Cryptography.X509Certificates;
 using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.CreateStudent;
 using EduNation.Application.Courses;
@@ -18,18 +24,78 @@ using EduNation.Application.SearchTeachers;
 using EduNation.Application.Teachers;
 using EduNation.Application.GetAllStudents;
 using EduNation.Application.SearchStudents;
+using EduNation.Application.InstitutionReports;
+using EduNation.Application.SuperAdminAudit;
+using EduNation.Application.Institutions;
 using EduNation.Application.GetStudentById;
 using EduNation.Application.UpdateStudent;
 using EduNation.Infrastructure.Persistence;
 using EduNation.Infrastructure.Persistence.Repositories;
+using EduNation.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+    dataProtectionKeysPath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "DataProtection-Keys");
+Directory.CreateDirectory(dataProtectionKeysPath);
+var dataProtectionBuilder = builder.Services.AddDataProtection()
+    .SetApplicationName("EduNation")
+    .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
+
+var dataProtectionCertificateThumbprint = builder.Configuration["DataProtection:CertificateThumbprint"];
+if (!string.IsNullOrWhiteSpace(dataProtectionCertificateThumbprint))
+{
+    using var certificateStore = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+    certificateStore.Open(OpenFlags.ReadOnly);
+    var certificate = certificateStore.Certificates
+        .Find(X509FindType.FindByThumbprint, dataProtectionCertificateThumbprint.Replace(" ", string.Empty), validOnly: false)
+        .OfType<X509Certificate2>()
+        .FirstOrDefault(item => item.HasPrivateKey);
+    if (certificate is null)
+        throw new InvalidOperationException("The configured Data Protection certificate with a private key was not found.");
+    dataProtectionBuilder.ProtectKeysWithCertificate(certificate);
+}
+else if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException(
+        "Production requires DataProtection:CertificateThumbprint so the persistent key ring is encrypted at rest.");
+}
+
+var databaseConnectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(databaseConnectionString))
+{
+    throw new InvalidOperationException("The SQL Server connection string is not configured.");
+}
+
+var databaseConnection = new SqlConnectionStringBuilder(databaseConnectionString);
+if (!builder.Environment.IsEnvironment("Testing")
+    && (databaseConnection.IntegratedSecurity
+        || !string.Equals(databaseConnection.UserID, "edunation_app", StringComparison.OrdinalIgnoreCase)
+        || string.IsNullOrWhiteSpace(databaseConnection.Password)))
+{
+    throw new InvalidOperationException(
+        "EduNation must connect to SQL Server using the dedicated edunation_app principal and a secret-managed password.");
+}
+
+if (!builder.Environment.IsDevelopment()
+    && !builder.Environment.IsEnvironment("Testing")
+    && databaseConnection.TrustServerCertificate)
+{
+    throw new InvalidOperationException(
+        "Production must validate the SQL Server TLS certificate. Set TrustServerCertificate=False and configure a trusted server certificate.");
+}
 
 // Add services to the container.
 
 builder.Services.AddControllers();
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddScoped<EduNation.Infrastructure.Persistence.Interceptors.TenantSessionContextInterceptor>();
+builder.Services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
+{
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+    options.AddInterceptors(
+        serviceProvider.GetRequiredService<EduNation.Infrastructure.Persistence.Interceptors.TenantSessionContextInterceptor>());
+});
 
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 {
@@ -39,11 +105,20 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
     options.Password.RequireLowercase = true;
     options.Password.RequireNonAlphanumeric = true;
     options.User.RequireUniqueEmail = true;
+    options.SignIn.RequireConfirmedEmail = true;
+    options.Lockout.AllowedForNewUsers = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
 })
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "EduNationDevelopmentKey_ChangeMe_1234567890!";
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("JWT signing key must be configured through a secret provider.");
+if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
+{
+    throw new InvalidOperationException("JWT signing key must contain at least 256 bits.");
+}
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "EduNation";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "EduNation";
 
@@ -59,24 +134,99 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuer = true,
         ValidateAudience = true,
         ValidateLifetime = true,
+        ClockSkew = TimeSpan.Zero,
         ValidateIssuerSigningKey = true,
         ValidIssuer = jwtIssuer,
         ValidAudience = jwtAudience,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnAuthenticationFailed = context =>
+        {
+            context.HttpContext.RequestServices
+                .GetRequiredService<ILogger<Program>>()
+                .LogWarning(context.Exception, "JWT authentication failed.");
+            return Task.CompletedTask;
+        }
+    };
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, EduNation.API.Security.PermissionPolicyProvider>();
+builder.Services.AddScoped<IAuthorizationHandler, EduNation.API.Security.PermissionAuthorizationHandler>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", httpContext =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("bootstrap", httpContext =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 3,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+builder.Services.AddScoped<EduNation.API.Security.RefreshTokenService>();
+builder.Services.AddScoped<EduNation.Application.Abstractions.Persistence.IEmailSender, EduNation.API.Services.SmtpEmailSender>();
+builder.Services.AddScoped<IRefreshTokenRevoker>(serviceProvider =>
+    serviceProvider.GetRequiredService<EduNation.API.Security.RefreshTokenService>());
 builder.Services.AddScoped<EduNation.Application.Abstractions.Tenancy.ITenantContext, EduNation.API.Security.TenantContext>();
+builder.Services.AddScoped<EduNation.Application.Abstractions.Tenancy.IWritableTenantContext>(
+    serviceProvider => serviceProvider.GetRequiredService<EduNation.API.Security.TenantContext>());
 
+builder.Services.AddScoped<IInstitutionAcademicReportRepository, InstitutionAcademicReportRepository>();
+builder.Services.AddScoped<GetAcademicPeriodAcademicOverviewUseCase>();
+builder.Services.AddScoped<GetAcademicPeriodAttendanceOverviewUseCase>();
+builder.Services.AddScoped<ISuperAdminAuditRepository, SuperAdminAuditRepository>();
+builder.Services.AddScoped<IInstitutionRoleRepository, InstitutionRoleRepository>();
+builder.Services.AddScoped<IMyAcademicRepository, MyAcademicRepository>();
+builder.Services.AddScoped<IAuthPersistenceRepository, AuthPersistenceRepository>();
+builder.Services.AddScoped<IInstitutionMemberManagementService, InstitutionMemberManagementService>();
+builder.Services.AddScoped<ISuperAdminBootstrapService, SuperAdminBootstrapService>();
+builder.Services.AddScoped<IInstitutionInvitationManagementService, InstitutionInvitationManagementService>();
+builder.Services.AddScoped<EmailOutboxProcessor>();
+builder.Services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<IDataProtectionProvider>()
+    .CreateProtector(EmailOutboxProcessor.DataProtectionPurpose));
+builder.Services.AddHostedService<EmailOutboxBackgroundService>();
+builder.Services.AddScoped<GetSuperAdminAuditLogsUseCase>();
+builder.Services.AddScoped<RevokeSuperAdminAccessGrantUseCase>();
+builder.Services.AddScoped<IInstitutionRepository, InstitutionRepository>();
+builder.Services.AddScoped<GetInstitutionsUseCase>();
+builder.Services.AddScoped<GetInstitutionByIdUseCase>();
+builder.Services.AddScoped<GetInstitutionUsersUseCase>();
+builder.Services.AddScoped<CreateInstitutionUseCase>();
 builder.Services.AddScoped<IStudentRepository, StudentRepository>();
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();
 builder.Services.AddScoped<IAcademicPeriodRepository, AcademicPeriodRepository>();
 builder.Services.AddScoped<IEnrollmentRepository, EnrollmentRepository>();
 builder.Services.AddScoped<ITeacherRepository, TeacherRepository>();
 builder.Services.AddScoped<ICourseSectionRepository, CourseSectionRepository>();
+        builder.Services.AddScoped<IInstitutionSubjectRepository, InstitutionSubjectRepository>();
+builder.Services.AddScoped<IAcademicAdministrationRepository, AcademicAdministrationRepository>();
+builder.Services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+builder.Services.AddScoped<EduNation.Application.AuditLogs.GetAuditLogsUseCase>();
+builder.Services.AddScoped<EduNation.Application.AcademicAdministration.AcademicAdministrationService>();
 builder.Services.AddScoped<IAttendanceRepository, AttendanceRepository>();
+builder.Services.AddScoped<IAttendanceSessionRepository, AttendanceSessionRepository>();
 builder.Services.AddScoped<IEvaluationRepository, EvaluationRepository>();
 builder.Services.AddScoped<IGradeRepository, GradeRepository>();
 builder.Services.AddScoped<CreateCourseUseCase>();
@@ -98,6 +248,7 @@ builder.Services.AddScoped<GetEnrollmentsByCourseSectionUseCase>();
 builder.Services.AddScoped<GetEnrollmentsByCourseSectionIdUseCase>();
 
 builder.Services.AddScoped<CancelEnrollmentUseCase>();
+builder.Services.AddScoped<GetEnrollmentHistoryUseCase>();
 builder.Services.AddScoped<CreateTeacherUseCase>();
 builder.Services.AddScoped<GetTeacherByIdUseCase>();
 builder.Services.AddScoped<GetAllTeachersUseCase>();
@@ -117,12 +268,17 @@ builder.Services.AddScoped<GetCourseSectionsByTeacherIdUseCase>();
 builder.Services.AddScoped<UpdateCourseSectionUseCase>();
 builder.Services.AddScoped<DeactivateCourseSectionUseCase>();
 builder.Services.AddScoped<CreateAttendanceUseCase>();
+builder.Services.AddScoped<CreateAttendanceSessionUseCase>();
+builder.Services.AddScoped<GetAttendanceSessionsBySectionAndDateUseCase>();
 builder.Services.AddScoped<GetAttendanceByIdUseCase>();
 builder.Services.AddScoped<GetAttendanceByStudentUseCase>();
 builder.Services.AddScoped<GetAttendanceByCourseSectionAndDateUseCase>();
 builder.Services.AddScoped<UpdateAttendanceUseCase>();
 builder.Services.AddScoped<SearchAttendancesUseCase>();
+builder.Services.AddScoped<GetStudentAttendanceSummaryUseCase>();
+builder.Services.AddScoped<GetCourseSectionAttendanceSummaryUseCase>();
 builder.Services.AddScoped<CreateEvaluationUseCase>();
+builder.Services.AddScoped<PublishEvaluationUseCase>();
 builder.Services.AddScoped<GetEvaluationByIdUseCase>();
 builder.Services.AddScoped<GetEvaluationsByCourseSectionUseCase>();
 builder.Services.AddScoped<UpdateEvaluationUseCase>();
@@ -135,6 +291,7 @@ builder.Services.AddScoped<GetGradesByCourseSectionUseCase>();
 builder.Services.AddScoped<UpdateGradeUseCase>();
 builder.Services.AddScoped<SearchGradesUseCase>();
 builder.Services.AddScoped<GetStudentSectionResultUseCase>();
+builder.Services.AddScoped<GetCourseSectionAcademicReportUseCase>();
 builder.Services.AddScoped<CreateStudentUseCase>();
 builder.Services.AddScoped<GetStudentByIdUseCase>();
 builder.Services.AddScoped<GetAllStudentsUseCase>();
@@ -159,7 +316,9 @@ app.UseExceptionHandler();
 
 app.UseHttpsRedirection();
 
+app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<EduNation.API.Security.TenantAccessMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();

@@ -30,6 +30,7 @@ namespace EduNation.Application.Tests.Integration
             _factory.Dispose();
         }
 
+
         [Fact]
         public async Task AttendanceEndpoints_ShouldCreateReadAndUpdate()
         {
@@ -55,6 +56,81 @@ namespace EduNation.Application.Tests.Integration
             Assert.Equal(AttendanceStatus.Late, updated?.Status);
         }
 
+
+        [Fact]
+        public async Task StudentAttendanceSummary_ShouldReturnCountsAndAttendanceRate()
+        {
+            var enrollment = await CreateEnrollmentAsync();
+            var statuses = new[]
+            {
+                AttendanceStatus.Present,
+                AttendanceStatus.Present,
+                AttendanceStatus.Absent,
+                AttendanceStatus.Excused
+            };
+
+            for (var index = 0; index < statuses.Length; index++)
+            {
+                var response = await _client.PostAsJsonAsync("/api/attendances", new AttendanceRequest
+                {
+                    EnrollmentId = enrollment.Id,
+                    Date = new DateOnly(2025, 10, index + 1),
+                    Status = statuses[index]
+                });
+                Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            }
+
+            var summaryResponse = await _client.GetAsync(
+                $"/api/attendances/summary/student/{enrollment.StudentId}/course-section/{enrollment.CourseSectionId}");
+            Assert.Equal(HttpStatusCode.OK, summaryResponse.StatusCode);
+
+            var summary = await summaryResponse.Content.ReadFromJsonAsync<StudentAttendanceSummaryResponse>();
+            Assert.NotNull(summary);
+            Assert.Equal(4, summary.TotalRecords);
+            Assert.Equal(2, summary.PresentCount);
+            Assert.Equal(1, summary.AbsentCount);
+            Assert.Equal(1, summary.ExcusedCount);
+            Assert.Equal(66.67m, summary.AttendanceRate);
+        }
+
+        [Fact]
+        public async Task AttendanceSession_ShouldBeLinkedToAttendance()
+        {
+            var enrollment = await CreateEnrollmentAsync();
+            var date = new DateOnly(2025, 9, 10);
+            var sessionResponse = await _client.PostAsJsonAsync("/api/attendance-sessions", new AttendanceSessionRequest
+            {
+                CourseSectionId = enrollment.CourseSectionId!.Value,
+                SessionDate = date,
+                StartTime = new TimeOnly(8, 0),
+                Topic = "Mathematics"
+            });
+
+            Assert.Equal(HttpStatusCode.Created, sessionResponse.StatusCode);
+            var session = await sessionResponse.Content.ReadFromJsonAsync<AttendanceSessionResponse>();
+            Assert.NotNull(session);
+
+            var duplicateSessionResponse = await _client.PostAsJsonAsync("/api/attendance-sessions", new AttendanceSessionRequest
+            {
+                CourseSectionId = enrollment.CourseSectionId!.Value,
+                SessionDate = date,
+                StartTime = new TimeOnly(8, 0),
+                Topic = "Duplicate session"
+            });
+            Assert.Equal(HttpStatusCode.Conflict, duplicateSessionResponse.StatusCode);
+            var attendanceResponse = await _client.PostAsJsonAsync("/api/attendances", new AttendanceRequest
+            {
+                EnrollmentId = enrollment.Id,
+                AttendanceSessionId = session.Id,
+                Date = date,
+                Status = AttendanceStatus.Present
+            });
+
+            Assert.Equal(HttpStatusCode.Created, attendanceResponse.StatusCode);
+            var attendance = await attendanceResponse.Content.ReadFromJsonAsync<AttendanceResponse>();
+            Assert.Equal(session.Id, attendance?.AttendanceSessionId);
+        }
+
         [Fact]
         public async Task CreateAttendance_ShouldReturnConflict_WhenDuplicate()
         {
@@ -73,6 +149,7 @@ namespace EduNation.Application.Tests.Integration
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         }
 
+
         [Fact]
         public async Task CreateAttendance_ShouldReturnNotFound_WhenEnrollmentIsMissing()
         {
@@ -85,6 +162,7 @@ namespace EduNation.Application.Tests.Integration
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
+
 
         [Fact]
         public async Task CreateAttendance_ShouldReturnNotFound_WhenEnrollmentIsCancelled()
@@ -102,6 +180,7 @@ namespace EduNation.Application.Tests.Integration
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
 
+
         [Fact]
         public async Task GetAttendanceByStudent_ShouldReturnMatchingRecords()
         {
@@ -115,6 +194,7 @@ namespace EduNation.Application.Tests.Integration
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Contains(attendances!, a => a.Id == attendance.Id);
         }
+
 
         [Fact]
         public async Task GetAttendanceByCourseSectionAndDate_ShouldReturnMatchingRecords()
@@ -130,6 +210,7 @@ namespace EduNation.Application.Tests.Integration
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Contains(attendances!, a => a.Id == attendance.Id);
         }
+
 
         [Fact]
         public async Task SearchAttendances_ShouldFilterByStatusAndPaginate()
@@ -173,6 +254,7 @@ namespace EduNation.Application.Tests.Integration
                 StartDate = new DateOnly(2025, 9, 1),
                 EndDate = new DateOnly(2025, 12, 15)
             });
+            Assert.True(periodResponse.StatusCode == HttpStatusCode.Created, $"Academic period creation failed: {(int)periodResponse.StatusCode} {await periodResponse.Content.ReadAsStringAsync()}");
             var period = await periodResponse.Content.ReadFromJsonAsync<AcademicPeriodResponse>();
 
             var teacherResponse = await _client.PostAsJsonAsync("/api/teachers", new TeacherRequest
@@ -185,12 +267,14 @@ namespace EduNation.Application.Tests.Integration
 
             var sectionResponse = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = course!.Id,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = course!.Id,
                 AcademicPeriodId = period!.Id,
                 TeacherId = teacher!.Id,
                 Code = $"SEC-{Guid.NewGuid():N}".Substring(0, 8),
                 Capacity = 30
             });
+            Assert.True(sectionResponse.StatusCode == HttpStatusCode.Created, $"Course section creation failed: {(int)sectionResponse.StatusCode} {await sectionResponse.Content.ReadAsStringAsync()}");
             var section = await sectionResponse.Content.ReadFromJsonAsync<CourseSectionResponse>();
 
             var enrollmentResponse = await _client.PostAsJsonAsync("/api/enrollments", new EnrollmentRequest
@@ -198,7 +282,7 @@ namespace EduNation.Application.Tests.Integration
                 StudentId = student!.Id,
                 CourseSectionId = section!.Id
             });
-            Assert.Equal(HttpStatusCode.Created, enrollmentResponse.StatusCode);
+            Assert.True(enrollmentResponse.StatusCode == HttpStatusCode.Created, $"Enrollment creation failed: {(int)enrollmentResponse.StatusCode} {await enrollmentResponse.Content.ReadAsStringAsync()}");
             return (await enrollmentResponse.Content.ReadFromJsonAsync<EnrollmentResponse>())!;
         }
 

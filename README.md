@@ -1,120 +1,211 @@
 # EduNation
 
-EduNation es una plataforma de gestión educativa cuyo desarrollo comienza con el módulo de gestión de estudiantes. La versión actual permite registrar y administrar estudiantes mediante una API REST construida con ASP.NET Core.
+EduNation es una plataforma de gestión educativa multiinstitución. El backend está construido con ASP.NET Core y aplica aislamiento de datos por institución, identidad global, membresías, roles y permisos institucionales.
 
 ## Funcionalidades implementadas
 
-- Registrar estudiantes.
-- Consultar un estudiante activo por ID y listar los estudiantes activos.
-- Actualizar nombre, apellido, correo y fecha de nacimiento.
-- Desactivar estudiantes; los estudiantes desactivados dejan de aparecer en las consultas de estudiantes activos.
-- Validar en el dominio nombres, formato de correo y fecha de nacimiento.
-- Prevenir correos duplicados mediante un índice único y responder con `409 Conflict`.
-- Manejar excepciones de forma centralizada y devolver errores con `ProblemDetails`.
-- Desacoplar las respuestas de consulta y actualización de la entidad de dominio mediante `StudentResponse`.
-- Ejecutar pruebas unitarias y de integración; las pruebas de integración utilizan SQLite en memoria.
-
-### Rutas disponibles
-
-| Método | Ruta | Comportamiento |
-|---|---|---|
-| `POST` | `/api/students` | Registra un estudiante. |
-| `GET` | `/api/students/{id}` | Consulta un estudiante activo por ID. |
-| `GET` | `/api/students` | Lista estudiantes activos. |
-| `GET` | `/api/students/search` | Busca estudiantes activos y devuelve resultados paginados. |
-| `PUT` | `/api/students/{id}` | Actualiza la información del estudiante. |
-| `DELETE` | `/api/students/{id}` | Desactiva al estudiante. |
-
-La sensibilidad a mayúsculas y minúsculas de la búsqueda depende de la collation configurada en SQL Server.
+- API para gestionar estudiantes, profesores, cursos, secciones, períodos académicos, matrículas, asistencia y calificaciones.
+- Arquitectura multiinstitución con aislamiento por `InstitutionId`, filtros globales de EF Core y SQL Server Row-Level Security.
+- Integridad referencial entre instituciones mediante claves y relaciones compuestas.
+- Identidad global con ASP.NET Core Identity y correo único global.
+- Membresías de usuarios en varias instituciones, con múltiples roles por institución.
+- Roles iniciales: Owner, Admin, Coordinator, Teacher, Student y Guardian.
+- Catálogo de permisos y autorización validada en el backend.
+- Invitaciones de un solo uso, con expiración, revocación y aceptación segura.
+- JWT de 15 minutos y refresh tokens de 7 días con rotación, revocación y detección de reutilización.
+- MFA obligatorio para Owner, Admin, Coordinator y SuperAdmin.
+- Acceso de SuperAdmin a una institución únicamente mediante autorización temporal, motivo obligatorio y auditoría.
+- Recuperación y cambio de contraseña, confirmación de correo y envío de correo mediante SMTP configurable.
+- Manejo centralizado de excepciones con `ProblemDetails`.
 
 ## Arquitectura
 
-La solución separa responsabilidades en estos proyectos:
-
 | Proyecto | Responsabilidad |
 |---|---|
-| `EduNation.Domain` | Entidad `Student` y reglas de validación del dominio. |
-| `EduNation.Application` | Casos de uso, abstracciones de persistencia y respuestas de aplicación. |
-| `EduNation.Infrastructure` | Persistencia con Entity Framework Core, repositorio, configuración y migraciones. |
-| `EduNation.API` | Endpoints HTTP, configuración de dependencias y manejo centralizado de excepciones. |
+| `EduNation.Domain` | Entidades y reglas de negocio. |
+| `EduNation.Application` | Casos de uso, contratos y abstracciones. |
+| `EduNation.Infrastructure` | EF Core, SQL Server, repositorios, configuraciones y migraciones. |
+| `EduNation.API` | Endpoints, autenticación, autorización, tenancy y configuración. |
 | `EduNation.Application.Tests` | Pruebas unitarias y de integración. |
 
 ## Tecnologías
 
 - C# y .NET 10.
 - ASP.NET Core Web API.
+- ASP.NET Core Identity.
 - Entity Framework Core 10.
-- SQL Server para la persistencia de la API.
-- SQLite en memoria para pruebas de integración.
+- SQL Server.
+- SQLite en memoria para pruebas.
 - xUnit y Moq.
-- Git y GitHub.
 
 ## Requisitos previos
 
 - .NET 10 SDK.
-- SQL Server accesible desde el entorno donde se ejecuta la API.
+- SQL Server.
 - Git.
-- Herramienta `dotnet-ef` 10.0.14 para aplicar migraciones.
+- Herramienta `dotnet-ef` 10.0.14.
 
-  Si no está instalada:
+Instalación de la herramienta:
 
-  ```bash
-  dotnet tool install --global dotnet-ef --version 10.0.14
-  ```
-
-  Si ya está instalada en otra versión:
-
-  ```bash
-  dotnet tool update --global dotnet-ef --version 10.0.14
-  ```
+```powershell
+dotnet tool install --global dotnet-ef --version 10.0.14
+```
 
 ## Instalación y ejecución
 
-1. Clona el repositorio en una carpeta llamada `EduNation`:
+1. Clona el repositorio:
 
-   ```bash
-   git clone https://github.com/paulinoalam0810-sketch/Student-Management-API.git EduNation
-   cd EduNation
+   ```powershell
+   git clone https://github.com/paulinoalam0810-sketch/EduNation.git EduNation
+   Set-Location EduNation
    ```
 
 2. Restaura los paquetes:
 
-   ```bash
+   ```powershell
    dotnet restore EduNation.slnx
    ```
 
-3. Configura la conexión de SQL Server descrita a continuación.
+3. Configura la conexión de ejecución en User Secrets. Debe utilizar el login SQL restringido `edunation_app`; sustituye el marcador por la contraseña local:
 
-4. Aplica las migraciones existentes:
-
-   ```bash
-   dotnet ef database update --project EduNation.Infrastructure/EduNation.Infrastructure.csproj --startup-project EduNation.API/EduNation.API.csproj
+   ```powershell
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=ALAM-PC\SQLEXPRESS;Database=EduNation;User Id=edunation_app;Password=TU_PASSWORD;Encrypt=True;MultipleActiveResultSets=True;TrustServerCertificate=True;" --project EduNation.API
    ```
 
-5. Ejecuta la API:
+   No guardes contraseñas en archivos versionados.
 
-   ```bash
-   dotnet run --project EduNation.API/EduNation.API.csproj
+4. Aplica las migraciones usando una conexión administrativa separada. `ApplicationDbContextFactory` lee la variable de entorno `ConnectionStrings__MigrationConnection` para operaciones de EF:
+
+   ```powershell
+   $env:ConnectionStrings__MigrationConnection = "Server=ALAM-PC\SQLEXPRESS;Database=EduNation;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;"
+   dotnet ef database update --project EduNation.Infrastructure --startup-project EduNation.API
+   Remove-Item Env:ConnectionStrings__MigrationConnection
    ```
 
-## Conexión a SQL Server
+   Usa una cuenta de Windows autorizada para modificar el esquema de la base de datos.
 
-La API lee la cadena de conexión `DefaultConnection` mediante la configuración de ASP.NET Core. Antes de ejecutar la migración o la API, reemplaza el valor de esa clave en `EduNation.API/appsettings.json` por una cadena válida para tu instancia de SQL Server. No guardes credenciales reales en archivos versionados.
+5. Después de aplicar las migraciones, ejecuta el script de privilegios mínimos desde una sesión de PowerShell con permisos administrativos en SQL Server:
 
-La API configura SQL Server como proveedor de producción. SQLite se usa únicamente en el factory de pruebas de integración.
+   ```powershell
+   .\scripts\Configure-ApplicationSqlLogin.ps1
+   ```
 
-## Ejecución de pruebas
+   El script configura y verifica `edunation_app`, concede los permisos necesarios para las tablas nuevas y deja preparada la sesión para las pruebas de integración SQL Server.
 
-Desde la raíz del repositorio, ejecuta todas las pruebas de la solución:
+6. Ejecuta la API:
 
-```bash
+   ```powershell
+   dotnet run --project EduNation.API
+   ```
+
+## Configuración de autenticación y correo
+
+### Primer SuperAdmin
+
+El sistema no crea un SuperAdmin por defecto ni permite el autorregistro público. Para crear el primer SuperAdmin:
+
+1. Ejecuta:
+
+   ```powershell
+   .\scripts\Initialize-SuperAdminBootstrap.ps1
+   ```
+
+2. El script genera una clave aleatoria, la guarda en User Secrets y la muestra una sola vez.
+3. Con la API iniciada, envía esa clave junto con el correo y la contraseña elegidos a `POST /api/bootstrap/superadmin`.
+4. Configura MFA para esa cuenta.
+5. Elimina la clave de User Secrets:
+
+   ```powershell
+   dotnet user-secrets remove Security:SuperAdminBootstrapKey --project EduNation.API/EduNation.API.csproj
+   ```
+
+El endpoint de bootstrap queda cerrado después de crear el primer SuperAdmin.
+
+### Correo electrónico
+
+Para habilitar confirmación de correo, recuperación de contraseña e invitaciones por email, configura estos valores en User Secrets o variables de entorno:
+
+- `App:PublicBaseUrl`
+- `Email:Smtp:Host`
+- `Email:Smtp:Port`
+- `Email:Smtp:From`
+- `Email:Smtp:Username`
+- `Email:Smtp:Password`
+
+El puerto predeterminado es 587 y TLS está habilitado por defecto. La contraseña SMTP nunca debe guardarse en `appsettings.json`. Si el correo no está configurado, el Outbox conserva los mensajes pendientes para reintentar la entrega cuando SMTP vuelva a estar disponible. La API nunca devuelve el token de invitación; configura SMTP antes de habilitar invitaciones en un entorno real.
+
+## Flujo de autenticación multiinstitución
+
+- El login inicial identifica al usuario y devuelve las instituciones a las que pertenece.
+- Para iniciar sesión dentro de una institución, el cliente debe enviar `X-Institution-Id` con el identificador elegido.
+- Las solicitudes autenticadas de una institución deben conservar ese contexto.
+- La renovación de una sesión institucional también requiere el identificador de institución.
+- Cambiar de institución emite un nuevo token contextual.
+- SuperAdmin inicia sesión globalmente. Para entrar en una institución debe solicitar un alcance temporal indicando un motivo; ese acceso queda auditado y expira en 15 minutos.
+- El token de acceso dura 15 minutos. El refresh token dura 7 días, rota en cada uso y se revoca ante cambios sensibles.
+
+## Reportes y autoservicio académico
+
+### Estudiantes
+- `GET /api/my-academic/student/sections`: secciones activas del estudiante autenticado.
+- `GET /api/my-academic/student/sections/{courseSectionId}/results`: resultado propio en una sección.
+- `GET /api/my-academic/student/sections/{courseSectionId}/attendance`: resumen de asistencia propio.
+
+La identidad se resuelve mediante el correo confirmado de la cuenta y la institución activa; el cliente no puede indicar otro `studentId`.
+
+### Docentes
+- `GET /api/my-academic/teacher/sections`: secciones asignadas al docente autenticado.
+- `GET /api/my-academic/teacher/sections/{courseSectionId}/report`: reporte académico y de asistencia de una sección asignada.
+- `POST /api/my-academic/teacher/sections/{courseSectionId}/attendance`: registra asistencia en una sección asignada y requiere `attendance.manage`.
+- `POST /api/my-academic/teacher/sections/{courseSectionId}/grades`: registra calificaciones en una sección asignada y requiere `grades.manage`.
+
+### Tutores
+- `GET /api/my-academic/guardian/students`: estudiantes vinculados mediante una relación aprobada.
+- `GET /api/my-academic/guardian/students/{studentId}/sections/{courseSectionId}/results`: resultados del estudiante vinculado.
+- `GET /api/my-academic/guardian/students/{studentId}/sections/{courseSectionId}/attendance`: asistencia del estudiante vinculado.
+
+### Reportes institucionales
+- `GET /api/reports/academic-periods/{academicPeriodId}/academic`: matrícula activa, secciones, resultados publicados y promedios; requiere `grades.read`.
+- `GET /api/reports/academic-periods/{academicPeriodId}/attendance`: resumen de asistencia del período; requiere `attendance.read`.
+- `GET /api/grades/reports/course-section/{courseSectionId}`: reporte académico por sección; requiere `grades.read`.
+
+Los endpoints institucionales generales de calificaciones y asistencia no conceden acceso amplio a estudiantes, docentes ni tutores. Estos perfiles utilizan rutas de autoservicio con validación de identidad, relación, matrícula o asignación docente.
+
+## Pruebas
+
+Ejecuta todas las pruebas:
+
+```powershell
 dotnet test EduNation.slnx
 ```
 
-Las pruebas de integración levantan la API mediante `CustomWebApplicationFactory` y usan una conexión SQLite en memoria independiente por factory.
+Las pruebas de integración de aplicación usan SQLite en memoria. Las pruebas específicas de SQL Server requieren estas variables de entorno y deben apuntar a una base de datos de pruebas aislada, nunca a producción:
+
+- `EDUNATION_SQLSERVER_TEST_CONNECTION`: pruebas de Row-Level Security.
+- `EDUNATION_SQLSERVER_SESSION_CONTEXT_TEST_CONNECTION`: pruebas de `SESSION_CONTEXT` y conexiones agrupadas.
+- `EDUNATION_SQLSERVER_APP_TEST_CONNECTION`: pruebas de privilegios del usuario SQL `edunation_app`.
+
+Configura las cadenas de conexión en la sesión de PowerShell antes de ejecutar `dotnet test`. Si no están definidas, las pruebas específicas de SQL Server se omiten.
 
 ## Autor
 
 **Alam Paulino**
 
 GitHub: [paulinoalam0810-sketch](https://github.com/paulinoalam0810-sketch)
+
+## Invitation email delivery (Transactional Outbox)
+
+Institution invitations and their outbound email are committed in the same database transaction. The email payload (including the one-time invitation link) is protected with ASP.NET Core Data Protection before it is stored; the API never returns the raw invitation token. A background worker claims messages with an optimistic lease so multiple application instances can share the queue safely.
+
+Delivery is at-least-once: a process interruption after SMTP accepts a message but before the sent marker is committed can result in a duplicate email. Failed deliveries use exponential backoff (up to 12 attempts); messages that exceed the invitation expiry or exhaust retries are dead-lettered. Sent messages are retained for 30 days and dead-lettered messages for 90 days. Revoking an invitation cancels its unsent outbox message.
+
+Required application configuration:
+
+- App:PublicBaseUrl: URL base HTTPS del frontend público que implementa la ruta `/accept-invitation` y procesa los parámetros `institutionId` y `token` del fragmento del enlace. HTTP se acepta únicamente para desarrollo loopback. No configures la URL de la API como URL pública de invitaciones.
+- Email:Smtp:Host, Email:Smtp:Port, Email:Smtp:From, Email:Smtp:Username, Email:Smtp:Password, and Email:Smtp:EnableSsl: configure through environment variables or a secret provider; do not commit credentials.
+- DataProtection:KeysPath: persistent writable directory shared by all API instances that process the same outbox.
+- DataProtection:CertificateThumbprint: thumbprint of a certificate with a private key installed in CurrentUser\My. Production startup refuses to run without this setting so the persistent key ring is encrypted at rest.
+
+The Data Protection key ring is essential: losing it makes queued payloads undecryptable. Back it up securely and share it across all instances. Keep the key-ring directory outside source control and outside disposable deployment storage.
+
+Apply the AddEmailOutbox migration using the dedicated migration principal/connection before deploying the API. Then run scripts/Configure-ApplicationSqlLogin.ps1 against the target database to grant the runtime principal access to EmailOutboxMessages. The queue is an application-wide operational table (not covered by institution RLS); its payload is encrypted and it is not exposed through tenant-facing API endpoints.

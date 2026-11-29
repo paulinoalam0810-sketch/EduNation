@@ -15,6 +15,7 @@ namespace EduNation.Application.Tests
         private CreateGradeUseCase CreateUseCase() =>
             new(_gradeRepository.Object, _evaluationRepository.Object, _enrollmentRepository.Object);
 
+
         [Fact]
         public async Task Create_ShouldPersistGrade_WhenValid()
         {
@@ -39,6 +40,7 @@ namespace EduNation.Application.Tests
             _gradeRepository.Verify(r => r.AddAsync(It.IsAny<Grade>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
+
         [Fact]
         public async Task Create_ShouldThrowConflict_WhenEnrollmentInDifferentSection()
         {
@@ -55,6 +57,7 @@ namespace EduNation.Application.Tests
                 Score = 85
             }, CancellationToken.None));
         }
+
 
         [Fact]
         public async Task Create_ShouldThrowNotFound_WhenEvaluationIsInactive()
@@ -75,6 +78,7 @@ namespace EduNation.Application.Tests
             }, CancellationToken.None));
         }
 
+
         [Fact]
         public async Task Create_ShouldThrowArgumentOutOfRange_WhenScoreExceedsMax()
         {
@@ -92,6 +96,7 @@ namespace EduNation.Application.Tests
                 Score = 101
             }, CancellationToken.None));
         }
+
 
         [Fact]
         public async Task Create_ShouldPropagateConflict_WhenDuplicateExists()
@@ -111,6 +116,62 @@ namespace EduNation.Application.Tests
                 EnrollmentId = enrollment.Id,
                 Score = 85
             }, CancellationToken.None));
+        }
+
+
+        [Fact]
+        public async Task StudentSectionResult_ShouldIncludeOnlyPublishedEvaluations_AndUseBoundedQueries()
+        {
+            var studentId = Guid.NewGuid();
+            var sectionId = Guid.NewGuid();
+            var enrollment = new Enrollment(studentId, sectionId);
+            var publishedEvaluation = new Evaluation(sectionId, "Midterm", null, 100, 40, new DateOnly(2025, 10, 1));
+            publishedEvaluation.Publish();
+            var draftEvaluation = new Evaluation(sectionId, "Final", null, 100, 60, new DateOnly(2025, 12, 1));
+
+            _enrollmentRepository.Setup(r => r.GetByStudentAsync(studentId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new[] { enrollment });
+            _evaluationRepository.Setup(r => r.GetByCourseSectionIdAsync(sectionId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new[] { publishedEvaluation, draftEvaluation });
+            _gradeRepository.Setup(r => r.GetByStudentIdAsync(studentId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new[]
+                {
+                    new Grade(publishedEvaluation.Id, enrollment.Id, 80, null),
+                    new Grade(draftEvaluation.Id, enrollment.Id, 100, null)
+                });
+
+            var result = await new GetStudentSectionResultUseCase(
+                _gradeRepository.Object,
+                _evaluationRepository.Object,
+                _enrollmentRepository.Object).ExecuteAsync(studentId, sectionId, CancellationToken.None);
+
+            Assert.Equal(80m, result.WeightedScore);
+            Assert.Equal(40m, result.TotalWeight);
+            Assert.Equal(1, result.GradesCount);
+            _enrollmentRepository.Verify(r => r.GetByStudentAsync(studentId, It.IsAny<CancellationToken>()), Times.Once);
+            _evaluationRepository.Verify(r => r.GetByCourseSectionIdAsync(sectionId, It.IsAny<CancellationToken>()), Times.Once);
+            _gradeRepository.Verify(r => r.GetByStudentIdAsync(studentId, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+
+        [Fact]
+        public async Task StudentSectionResult_ShouldReturnEmpty_WhenStudentHasNoEnrollmentInSection()
+        {
+            var studentId = Guid.NewGuid();
+            var sectionId = Guid.NewGuid();
+            _enrollmentRepository.Setup(r => r.GetByStudentAsync(studentId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<Enrollment>());
+
+            var result = await new GetStudentSectionResultUseCase(
+                _gradeRepository.Object,
+                _evaluationRepository.Object,
+                _enrollmentRepository.Object).ExecuteAsync(studentId, sectionId, CancellationToken.None);
+
+            Assert.Null(result.WeightedScore);
+            Assert.Equal(0m, result.TotalWeight);
+            Assert.Equal(0, result.GradesCount);
+            _evaluationRepository.Verify(r => r.GetByCourseSectionIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+            _gradeRepository.Verify(r => r.GetByStudentIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]

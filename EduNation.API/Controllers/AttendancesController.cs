@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EduNation.API.Models;
 using EduNation.Application.Attendances;
@@ -9,6 +10,7 @@ namespace EduNation.API.Controllers
 {
     [Route("api/attendances")]
     [ApiController]
+    [Authorize(Policy = "Permission:attendance.read")]
     public class AttendancesController : ControllerBase
     {
         private readonly CreateAttendanceUseCase _createUseCase;
@@ -17,6 +19,8 @@ namespace EduNation.API.Controllers
         private readonly GetAttendanceByCourseSectionAndDateUseCase _getBySectionAndDateUseCase;
         private readonly UpdateAttendanceUseCase _updateUseCase;
         private readonly SearchAttendancesUseCase _searchUseCase;
+        private readonly GetStudentAttendanceSummaryUseCase _attendanceSummaryUseCase;
+        private readonly GetCourseSectionAttendanceSummaryUseCase _sectionAttendanceSummaryUseCase;
 
         public AttendancesController(
             CreateAttendanceUseCase createUseCase,
@@ -24,7 +28,9 @@ namespace EduNation.API.Controllers
             GetAttendanceByStudentUseCase getByStudentUseCase,
             GetAttendanceByCourseSectionAndDateUseCase getBySectionAndDateUseCase,
             UpdateAttendanceUseCase updateUseCase,
-            SearchAttendancesUseCase searchUseCase)
+            SearchAttendancesUseCase searchUseCase,
+            GetStudentAttendanceSummaryUseCase attendanceSummaryUseCase,
+            GetCourseSectionAttendanceSummaryUseCase sectionAttendanceSummaryUseCase)
         {
             _createUseCase = createUseCase;
             _getByIdUseCase = getByIdUseCase;
@@ -32,8 +38,11 @@ namespace EduNation.API.Controllers
             _getBySectionAndDateUseCase = getBySectionAndDateUseCase;
             _updateUseCase = updateUseCase;
             _searchUseCase = searchUseCase;
+            _attendanceSummaryUseCase = attendanceSummaryUseCase;
+            _sectionAttendanceSummaryUseCase = sectionAttendanceSummaryUseCase;
         }
 
+        [Authorize(Policy = "Permission:attendance.manage")]
         [HttpPost]
         public async Task<IActionResult> CreateAttendance(AttendanceRequest request, CancellationToken cancellationToken)
         {
@@ -62,6 +71,22 @@ namespace EduNation.API.Controllers
             return Ok(attendances);
         }
 
+        [HttpGet("summary/student/{studentId:guid}/course-section/{courseSectionId:guid}")]
+        public async Task<IActionResult> GetStudentAttendanceSummary(
+            Guid studentId,
+            Guid courseSectionId,
+            CancellationToken cancellationToken)
+        {
+            var summary = await _attendanceSummaryUseCase.ExecuteAsync(studentId, courseSectionId, cancellationToken);
+            return Ok(summary);
+        }
+        [HttpGet("summary/course-section/{courseSectionId:guid}")]
+        public async Task<IActionResult> GetCourseSectionAttendanceSummary(Guid courseSectionId, CancellationToken cancellationToken)
+        {
+            var summary = await _sectionAttendanceSummaryUseCase.ExecuteAsync(courseSectionId, cancellationToken);
+            return Ok(summary);
+        }
+
         [HttpGet("search")]
         public async Task<IActionResult> SearchAttendances(
             [FromQuery] AttendanceSearchRequest request,
@@ -82,6 +107,7 @@ namespace EduNation.API.Controllers
             return Ok(result);
         }
 
+        [Authorize(Policy = "Permission:attendance.manage")]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> UpdateAttendance(Guid id, [FromBody] JsonElement body, CancellationToken cancellationToken)
         {

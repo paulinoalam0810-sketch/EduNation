@@ -11,7 +11,8 @@ namespace EduNation.Domain.Entities
         public DateOnly DateOfBirth { get; private set; }
         public DateTimeOffset CreatedAt { get; private set; }
         public bool IsActive { get; private set; }
-        public Guid? InstitutionId { get; private set; }
+        public Guid InstitutionId { get; private set; }
+        public Guid? CampusId { get; private set; }
 
         private Student()
         {
@@ -46,6 +47,12 @@ namespace EduNation.Domain.Entities
             DateOfBirth = dateOfBirth;
         }
 
+        public void AssignCampus(Guid campusId)
+        {
+            if (campusId == Guid.Empty) throw new ArgumentException("Campus id cannot be empty.", nameof(campusId));
+            CampusId = campusId;
+        }
+
         public void Deactivate()
         {
             IsActive = false;
@@ -55,18 +62,24 @@ namespace EduNation.Domain.Entities
         {
             if (string.IsNullOrWhiteSpace(firstName))
                 throw new ArgumentException("First name cannot be empty.", nameof(firstName));
+            if (firstName.Trim().Length > 100)
+                throw new ArgumentException("First name cannot exceed 100 characters.", nameof(firstName));
         }
 
         private void ValidateLastName(string lastName)
         {
             if (string.IsNullOrWhiteSpace(lastName))
                 throw new ArgumentException("Last name cannot be empty.", nameof(lastName));
+            if (lastName.Trim().Length > 100)
+                throw new ArgumentException("Last name cannot exceed 100 characters.", nameof(lastName));
         }
 
         private void ValidateEmail(string email)
         {
             if (string.IsNullOrWhiteSpace(email))
                 throw new ArgumentException("Email cannot be empty.", nameof(email));
+            if (email.Trim().Length > 254)
+                throw new ArgumentException("Email cannot exceed 254 characters.", nameof(email));
 
             var emailPattern = @"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$";
             if (!Regex.IsMatch(email, emailPattern))

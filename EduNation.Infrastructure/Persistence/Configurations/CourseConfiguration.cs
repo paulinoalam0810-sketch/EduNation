@@ -12,13 +12,17 @@ namespace EduNation.Infrastructure.Persistence.Configurations
             builder.HasKey(course => course.Id);
             builder.Property(course => course.Id).ValueGeneratedNever();
             builder.Property(course => course.Code).IsRequired().HasMaxLength(32);
-            builder.HasIndex(course => course.Code).IsUnique();
             builder.Property(course => course.Name).IsRequired().HasMaxLength(150);
             builder.Property(course => course.Description).HasMaxLength(1000);
             builder.Property(course => course.Credits).IsRequired();
             builder.Property(course => course.CreatedAt).IsRequired();
             builder.Property(course => course.IsActive).IsRequired();
-            builder.Property(course => course.InstitutionId);
+            builder.Property(course => course.InstitutionId).IsRequired();
+
+            builder.HasAlternateKey(course => new { course.InstitutionId, course.Id });
+
+            builder.HasIndex(course => new { course.InstitutionId, course.Code })
+                .IsUnique();
 
             builder.HasOne<Institution>()
                 .WithMany()

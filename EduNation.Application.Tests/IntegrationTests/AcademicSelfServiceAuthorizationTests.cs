@@ -1,0 +1,226 @@
+﻿using System.Net;
+using System.Text;
+using System.Text.Json;
+using EduNation.Application.Tests.Infrastructure;
+using EduNation.Domain.Entities;
+using EduNation.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace EduNation.Application.Tests.Integration;
+
+public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<CustomWebApplicationFactory>
+{
+    private static readonly Guid InstitutionId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private readonly CustomWebApplicationFactory _factory;
+
+    public AcademicSelfServiceAuthorizationTests(CustomWebApplicationFactory factory) => _factory = factory;
+
+    [Fact]
+    public async Task RestrictedAcademicRoles_CannotUseInstitutionWideGradeOrAttendanceEndpoints()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var testOperatorRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+
+        foreach (var roleName in new[] { "Student", "Teacher", "Guardian" })
+        {
+            var targetRole = await db.InstitutionRoles.SingleAsync(item =>
+                item.InstitutionId == InstitutionId && item.NormalizedName == roleName.ToUpperInvariant());
+            var currentAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+
+            db.UserInstitutionRoles.Remove(currentAssignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, targetRole.Id));
+            db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = roleName;
+            await db.SaveChangesAsync();
+
+            using (var client = _factory.CreateAuthenticatedClient(roleName, InstitutionId))
+            {
+                using var gradesRead = await client.GetAsync("/api/grades/search");
+                using var attendanceRead = await client.GetAsync("/api/attendances/search");
+                using var gradesManage = await client.PostAsync("/api/grades",
+                    new StringContent("{}", Encoding.UTF8, "application/json"));
+                using var attendanceManage = await client.PostAsync("/api/attendances",
+                    new StringContent("{}", Encoding.UTF8, "application/json"));
+                using var academicReport = await client.GetAsync($"/api/reports/academic-periods/{Guid.NewGuid()}/academic");
+                using var attendanceReport = await client.GetAsync($"/api/reports/academic-periods/{Guid.NewGuid()}/attendance");
+
+                Assert.Equal(HttpStatusCode.Forbidden, gradesRead.StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, attendanceRead.StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, gradesManage.StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, attendanceManage.StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, academicReport.StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, attendanceReport.StatusCode);
+            }
+
+            var assignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == "integration-test-user"
+                && item.InstitutionId == InstitutionId
+                && item.InstitutionRoleId == targetRole.Id);
+            db.UserInstitutionRoles.Remove(assignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(
+                "integration-test-user", InstitutionId, testOperatorRole.Id));
+            db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = "TestOperator";
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SelfServiceRoutes_ResolveIdentityAndRejectUnassignedOrUnapprovedRecords()
+    {
+        const string userEmail = "integration-test-user@edunation.test";
+        var student = new Student("Linked", "Learner", userEmail, DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-12)));
+        var otherStudent = new Student("Other", "Learner", "other.student@edunation.test",
+            DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-13)));
+        var teacher = new Teacher("Assigned", "Teacher", userEmail);
+        var otherTeacher = new Teacher("Other", "Teacher", "other.teacher@edunation.test");
+        var guardian = new Guardian("Linked", "Guardian", userEmail);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var period = new AcademicPeriod("Self-service test period", "SELF-" + Guid.NewGuid().ToString("N")[..8],
+            today.AddDays(-30), today.AddDays(30));
+        var course = new Course("SELF-" + Guid.NewGuid().ToString("N")[..8], "Self-service course", null, 3);
+        var catalogSubject = new SubjectCatalogItem("SELF-" + Guid.NewGuid().ToString("N")[..8], "Self-service subject");
+        var institutionSubject = new InstitutionSubject(catalogSubject.Id, "Self-service subject");
+        var section = new CourseSection(course.Id, period.Id, otherTeacher.Id, "SELF-" + Guid.NewGuid().ToString("N")[..8],
+            "Unassigned to current teacher", 30);
+        section.AssignInstitutionSubject(institutionSubject.Id);
+        var foreignSection = new CourseSection(course.Id, period.Id, otherTeacher.Id, "SELF-" + Guid.NewGuid().ToString("N")[..8],
+            "Another student's section", 30);
+        foreignSection.AssignInstitutionSubject(institutionSubject.Id);
+        var enrollment = new Enrollment(student.Id, section.Id);
+        var foreignEnrollment = new Enrollment(otherStudent.Id, foreignSection.Id);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.Students.AddRange(student, otherStudent);
+        db.Teachers.AddRange(teacher, otherTeacher);
+        db.Guardians.Add(guardian);
+        db.AcademicPeriods.Add(period);
+        db.Courses.Add(course);
+        db.SubjectCatalogItems.Add(catalogSubject);
+        db.InstitutionSubjects.Add(institutionSubject);
+        db.CourseSections.AddRange(section, foreignSection);
+        db.Enrollments.AddRange(enrollment, foreignEnrollment);
+        var guardianLink = new StudentGuardian(student.Id, guardian.Id, "Parent");
+        db.StudentGuardians.Add(guardianLink);
+        await db.SaveChangesAsync();
+
+        using (var reportClient = _factory.CreateAuthenticatedClient("TestOperator", InstitutionId))
+        {
+            using var academicReportResponse = await reportClient.GetAsync(
+                $"/api/reports/academic-periods/{period.Id}/academic");
+            using var attendanceReportResponse = await reportClient.GetAsync(
+                $"/api/reports/academic-periods/{period.Id}/attendance");
+
+            Assert.Equal(HttpStatusCode.OK, academicReportResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, attendanceReportResponse.StatusCode);
+
+            using var academicReport = JsonDocument.Parse(await academicReportResponse.Content.ReadAsStringAsync());
+            Assert.Equal(2, academicReport.RootElement.GetProperty("activeCourseSections").GetInt32());
+            Assert.Equal(2, academicReport.RootElement.GetProperty("activeEnrollments").GetInt32());
+            Assert.Equal(2, academicReport.RootElement.GetProperty("activeStudents").GetInt32());
+            Assert.Equal(2, academicReport.RootElement.GetProperty("enrollmentsPendingGrades").GetInt32());
+
+            using var attendanceReport = JsonDocument.Parse(await attendanceReportResponse.Content.ReadAsStringAsync());
+            Assert.Equal(2, attendanceReport.RootElement.GetProperty("activeCourseSections").GetInt32());
+            Assert.Equal(2, attendanceReport.RootElement.GetProperty("activeEnrollments").GetInt32());
+            Assert.Equal(0, attendanceReport.RootElement.GetProperty("totalAttendanceRecords").GetInt32());
+            Assert.Equal(JsonValueKind.Null, attendanceReport.RootElement.GetProperty("attendanceRate").ValueKind);
+        }
+
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var operatorRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+
+        async Task SwitchRoleAsync(string roleName)
+        {
+            var role = await db.InstitutionRoles.SingleAsync(item =>
+                item.InstitutionId == InstitutionId && item.NormalizedName == roleName.ToUpperInvariant());
+            var assignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+            db.UserInstitutionRoles.Remove(assignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, role.Id));
+            db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = roleName;
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            await SwitchRoleAsync("Student");
+            using (var studentClient = _factory.CreateAuthenticatedClient("Student", InstitutionId))
+            {
+                using var sections = await studentClient.GetAsync("/api/my-academic/student/sections");
+                using var ownResult = await studentClient.GetAsync(
+                    $"/api/my-academic/student/sections/{section.Id}/results");
+                using var anotherStudentSection = await studentClient.GetAsync(
+                    $"/api/my-academic/student/sections/{foreignSection.Id}/results");
+                Assert.Equal(HttpStatusCode.OK, sections.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, ownResult.StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, anotherStudentSection.StatusCode);
+            }
+
+            await SwitchRoleAsync("Guardian");
+            using (var guardianClient = _factory.CreateAuthenticatedClient("Guardian", InstitutionId))
+            {
+                using var linkedStudents = await guardianClient.GetAsync("/api/my-academic/guardian/students");
+                using var unapprovedResult = await guardianClient.GetAsync(
+                    $"/api/my-academic/guardian/students/{student.Id}/sections/{section.Id}/results");
+                Assert.Equal(HttpStatusCode.OK, linkedStudents.StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, unapprovedResult.StatusCode);
+
+                guardianLink.Approve();
+                await db.SaveChangesAsync();
+                using var approvedResult = await guardianClient.GetAsync(
+                    $"/api/my-academic/guardian/students/{student.Id}/sections/{section.Id}/results");
+                Assert.Equal(HttpStatusCode.OK, approvedResult.StatusCode);
+            }
+
+            await SwitchRoleAsync("Teacher");
+            using (var teacherClient = _factory.CreateAuthenticatedClient("Teacher", InstitutionId))
+            {
+                using var sections = await teacherClient.GetAsync("/api/my-academic/teacher/sections");
+                using var unassignedReport = await teacherClient.GetAsync(
+                    $"/api/my-academic/teacher/sections/{section.Id}/report");
+                using var unassignedAttendance = await teacherClient.PostAsync(
+                    $"/api/my-academic/teacher/sections/{section.Id}/attendance",
+                    new StringContent("{}", Encoding.UTF8, "application/json"));
+                using var unassignedGrade = await teacherClient.PostAsync(
+                    $"/api/my-academic/teacher/sections/{section.Id}/grades",
+                    new StringContent("{}", Encoding.UTF8, "application/json"));
+                Assert.Equal(HttpStatusCode.OK, sections.StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, unassignedReport.StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, unassignedAttendance.StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, unassignedGrade.StatusCode);
+            }
+        }
+        finally
+        {
+            var assignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+            db.UserInstitutionRoles.Remove(assignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(
+                "integration-test-user", InstitutionId, operatorRole.Id));
+            db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = "TestOperator";
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SelfServiceEndpoints_RequireAuthentication()
+    {
+        using var client = _factory.CreateAnonymousClient();
+
+        using var sections = await client.GetAsync("/api/my-academic/student/sections");
+        using var guardianStudents = await client.GetAsync("/api/my-academic/guardian/students");
+        using var teacherSections = await client.GetAsync("/api/my-academic/teacher/sections");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, sections.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guardianStudents.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, teacherSections.StatusCode);
+    }
+}

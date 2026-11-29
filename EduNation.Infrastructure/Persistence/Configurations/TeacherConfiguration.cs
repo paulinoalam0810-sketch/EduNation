@@ -9,37 +9,20 @@ namespace EduNation.Infrastructure.Persistence.Configurations
         public void Configure(EntityTypeBuilder<Teacher> builder)
         {
             builder.ToTable("Teachers");
-
             builder.HasKey(teacher => teacher.Id);
+            builder.Property(teacher => teacher.Id).ValueGeneratedNever();
+            builder.Property(teacher => teacher.FirstName).IsRequired().HasMaxLength(100);
+            builder.Property(teacher => teacher.LastName).IsRequired().HasMaxLength(100);
+            builder.Property(teacher => teacher.Email).IsRequired().HasMaxLength(254);
+            builder.Property(teacher => teacher.PhoneNumber).HasMaxLength(32);
+            builder.Property(teacher => teacher.CreatedAt).IsRequired();
+            builder.Property(teacher => teacher.IsActive).IsRequired();
+            builder.Property(teacher => teacher.InstitutionId).IsRequired();
 
-            builder.Property(teacher => teacher.Id)
-                .ValueGeneratedNever();
+            builder.HasAlternateKey(teacher => new { teacher.InstitutionId, teacher.Id });
 
-            builder.Property(teacher => teacher.FirstName)
-                .IsRequired()
-                .HasMaxLength(100);
-
-            builder.Property(teacher => teacher.LastName)
-                .IsRequired()
-                .HasMaxLength(100);
-
-            builder.Property(teacher => teacher.Email)
-                .IsRequired()
-                .HasMaxLength(254);
-
-            builder.HasIndex(teacher => teacher.Email)
+            builder.HasIndex(teacher => new { teacher.InstitutionId, teacher.Email })
                 .IsUnique();
-
-            builder.Property(teacher => teacher.PhoneNumber)
-                .HasMaxLength(32);
-
-            builder.Property(teacher => teacher.CreatedAt)
-                .IsRequired();
-
-            builder.Property(teacher => teacher.IsActive)
-                .IsRequired();
-
-            builder.Property(teacher => teacher.InstitutionId);
 
             builder.HasOne<Institution>()
                 .WithMany()

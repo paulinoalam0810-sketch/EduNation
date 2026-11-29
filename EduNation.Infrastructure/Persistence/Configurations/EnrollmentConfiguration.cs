@@ -12,31 +12,33 @@ namespace EduNation.Infrastructure.Persistence.Configurations
             builder.HasKey(enrollment => enrollment.Id);
             builder.Property(enrollment => enrollment.Id).ValueGeneratedNever();
             builder.Property(enrollment => enrollment.StudentId).IsRequired();
-            builder.Property(enrollment => enrollment.CourseSectionId);
-            builder.Property(enrollment => enrollment.CourseId);
-            builder.Property(enrollment => enrollment.AcademicPeriodId);
+            builder.Property(enrollment => enrollment.CourseSectionId).IsRequired();
             builder.Property(enrollment => enrollment.EnrolledAt).IsRequired();
             builder.Property(enrollment => enrollment.Status).IsRequired();
             builder.Property(enrollment => enrollment.CreatedAt).IsRequired();
-            builder.Property(enrollment => enrollment.InstitutionId);
+            builder.Property(enrollment => enrollment.InstitutionId).IsRequired();
+
+            builder.HasAlternateKey(enrollment => new { enrollment.InstitutionId, enrollment.Id });
+
+            builder.HasIndex(enrollment => new { enrollment.InstitutionId, enrollment.StudentId, enrollment.CourseSectionId })
+                .IsUnique()
+                .HasFilter("[Status] = 0");
 
             builder.HasOne<Institution>()
                 .WithMany()
                 .HasForeignKey(enrollment => enrollment.InstitutionId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            builder.HasIndex(enrollment => new { enrollment.StudentId, enrollment.CourseSectionId })
-                .IsUnique()
-                .HasFilter("[CourseSectionId] IS NOT NULL AND [Status] = 0");
+            builder.HasOne<Student>()
+                .WithMany()
+                .HasForeignKey(enrollment => new { enrollment.InstitutionId, enrollment.StudentId })
+                .HasPrincipalKey(student => new { student.InstitutionId, student.Id })
+                .OnDelete(DeleteBehavior.Restrict);
 
             builder.HasOne<CourseSection>()
                 .WithMany()
-                .HasForeignKey(enrollment => enrollment.CourseSectionId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            builder.HasOne<Student>()
-                .WithMany()
-                .HasForeignKey(enrollment => enrollment.StudentId)
+                .HasForeignKey(enrollment => new { enrollment.InstitutionId, enrollment.CourseSectionId })
+                .HasPrincipalKey(section => new { section.InstitutionId, section.Id })
                 .OnDelete(DeleteBehavior.Restrict);
         }
     }

@@ -9,20 +9,24 @@ namespace EduNation.Infrastructure.Persistence.Configurations
         public void Configure(EntityTypeBuilder<AcademicPeriod> builder)
         {
             builder.ToTable("AcademicPeriods");
-            builder.HasKey(academicPeriod => academicPeriod.Id);
-            builder.Property(academicPeriod => academicPeriod.Id).ValueGeneratedNever();
-            builder.Property(academicPeriod => academicPeriod.Name).IsRequired().HasMaxLength(150);
-            builder.Property(academicPeriod => academicPeriod.Code).IsRequired().HasMaxLength(32);
-            builder.HasIndex(academicPeriod => academicPeriod.Code).IsUnique();
-            builder.Property(academicPeriod => academicPeriod.StartDate).IsRequired();
-            builder.Property(academicPeriod => academicPeriod.EndDate).IsRequired();
-            builder.Property(academicPeriod => academicPeriod.CreatedAt).IsRequired();
-            builder.Property(academicPeriod => academicPeriod.IsActive).IsRequired();
-            builder.Property(academicPeriod => academicPeriod.InstitutionId);
+            builder.HasKey(period => period.Id);
+            builder.Property(period => period.Id).ValueGeneratedNever();
+            builder.Property(period => period.Name).IsRequired().HasMaxLength(150);
+            builder.Property(period => period.Code).IsRequired().HasMaxLength(32);
+            builder.Property(period => period.StartDate).IsRequired();
+            builder.Property(period => period.EndDate).IsRequired();
+            builder.Property(period => period.CreatedAt).IsRequired();
+            builder.Property(period => period.IsActive).IsRequired();
+            builder.Property(period => period.InstitutionId).IsRequired();
+
+            builder.HasAlternateKey(period => new { period.InstitutionId, period.Id });
+
+            builder.HasIndex(period => new { period.InstitutionId, period.Code })
+                .IsUnique();
 
             builder.HasOne<Institution>()
                 .WithMany()
-                .HasForeignKey(academicPeriod => academicPeriod.InstitutionId)
+                .HasForeignKey(period => period.InstitutionId)
                 .OnDelete(DeleteBehavior.Restrict);
         }
     }

@@ -21,16 +21,18 @@ namespace EduNation.Infrastructure.Persistence.Repositories
             await using var transaction = await _applicationDbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
             try
             {
-                if (enrollment.CourseSectionId is null)
-                    throw new NotFoundException("Course section id cannot be empty.");
-
-                var courseSectionId = enrollment.CourseSectionId.Value;
+                var courseSectionId = enrollment.CourseSectionId;
 
                 var courseSection = await _applicationDbContext.CourseSections
                     .FirstOrDefaultAsync(section => section.Id == courseSectionId && section.IsActive, cancellationToken);
 
                 if (courseSection is null)
                     throw new NotFoundException("Course section not found or inactive.");
+
+                var academicPeriodIsActive = await _applicationDbContext.AcademicPeriods
+                    .AnyAsync(period => period.Id == courseSection.AcademicPeriodId && period.IsActive, cancellationToken);
+                if (!academicPeriodIsActive)
+                    throw new ConflictException("New enrollments cannot be created in an inactive academic period.");
 
                 var student = await _applicationDbContext.Students
                     .FirstOrDefaultAsync(item => item.Id == enrollment.StudentId && item.IsActive, cancellationToken);
@@ -55,6 +57,7 @@ namespace EduNation.Infrastructure.Persistence.Repositories
                     throw new ConflictException("Course section capacity has been reached.");
 
                 await _applicationDbContext.Enrollments.AddAsync(enrollment, cancellationToken);
+                await _applicationDbContext.EnrollmentHistories.AddAsync(new EnrollmentHistory(enrollment.Id, "Created"), cancellationToken);
                 await _applicationDbContext.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
 
@@ -129,7 +132,17 @@ namespace EduNation.Infrastructure.Persistence.Repositories
 
         public async Task UpdateAsync(Enrollment enrollment, CancellationToken cancellationToken)
         {
+            var action = enrollment.Status == EnrollmentStatus.Cancelled ? "Cancelled" : "Updated";
+            await _applicationDbContext.EnrollmentHistories.AddAsync(new EnrollmentHistory(enrollment.Id, action), cancellationToken);
             await _applicationDbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<EnrollmentHistory>> GetHistoryByEnrollmentIdAsync(Guid enrollmentId, CancellationToken cancellationToken)
+        {
+            var history = await _applicationDbContext.EnrollmentHistories.AsNoTracking()
+                .Where(item => item.EnrollmentId == enrollmentId)
+                .ToListAsync(cancellationToken);
+            return history.OrderBy(item => item.OccurredAt).ThenBy(item => item.Id).ToArray();
         }
 
         private static bool IsUniqueConstraintViolation(Exception exception)

@@ -57,6 +57,15 @@ namespace EduNation.Application.Tests
         }
 
         [Fact]
+        public void Constructor_ShouldRejectValuesThatExceedDatabaseColumnLengths()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                new Teacher(new string('A', 101), "Paulino", "alam@example.com"));
+            Assert.Throws<ArgumentException>(() =>
+                new Teacher("Alam", "Paulino", new string('a', 243) + "@example.com"));
+        }
+
+        [Fact]
         public void Update_ShouldReplaceFields()
         {
             var teacher = new Teacher("Alam", "Paulino", "alam@example.com", "123");

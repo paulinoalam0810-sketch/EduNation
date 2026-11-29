@@ -19,6 +19,17 @@ namespace EduNation.Infrastructure.Persistence.Repositories
 
         public async Task<Attendance> AddAsync(Attendance attendance, CancellationToken cancellationToken)
         {
+            var enrollment = await _applicationDbContext.Enrollments.FirstOrDefaultAsync(x => x.Id == attendance.EnrollmentId, cancellationToken);
+            if (enrollment is null) throw new NotFoundException("Enrollment not found.");
+            if (enrollment.Status != EnrollmentStatus.Active) throw new ConflictException("Attendance cannot be recorded for a cancelled enrollment.");
+            if (attendance.AttendanceSessionId.HasValue)
+            {
+                var session = await _applicationDbContext.AttendanceSessions.FirstOrDefaultAsync(x => x.Id == attendance.AttendanceSessionId.Value, cancellationToken);
+                if (session is null) throw new NotFoundException("Attendance session not found.");
+                if (enrollment.CourseSectionId != session.CourseSectionId || session.SessionDate != attendance.Date)
+                    throw new ConflictException("Attendance session must match the enrollment course section and date.");
+            }
+
             await _applicationDbContext.Attendances.AddAsync(attendance, cancellationToken);
             try
             {
@@ -26,7 +37,7 @@ namespace EduNation.Infrastructure.Persistence.Repositories
             }
             catch (DbUpdateException exception) when (IsUniqueConstraintViolation(exception))
             {
-                throw new ConflictException("An attendance record for this enrollment and date already exists.");
+                throw new ConflictException("An attendance record for this enrollment and session already exists.");
             }
 
             return attendance;
@@ -119,6 +130,21 @@ namespace EduNation.Infrastructure.Persistence.Repositories
                 .Where(x => x.enrollment.CourseSectionId == courseSectionId && x.attendance.Date == date)
                 .Select(x => x.attendance)
                 .OrderBy(attendance => attendance.Id)
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<Attendance>> GetByCourseSectionIdAsync(Guid courseSectionId, CancellationToken cancellationToken)
+        {
+            return await _applicationDbContext.Attendances
+                .AsNoTracking()
+                .Join(_applicationDbContext.Enrollments,
+                    attendance => attendance.EnrollmentId,
+                    enrollment => enrollment.Id,
+                    (attendance, enrollment) => new { attendance, enrollment })
+                .Where(item => item.enrollment.CourseSectionId == courseSectionId)
+                .Select(item => item.attendance)
+                .OrderBy(attendance => attendance.Date)
+                .ThenBy(attendance => attendance.Id)
                 .ToListAsync(cancellationToken);
         }
 

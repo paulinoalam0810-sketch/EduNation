@@ -1,0 +1,12 @@
+namespace EduNation.Application.AcademicAdministration;
+public sealed record CampusRequest(string Code,string Name,string? Address,bool IsMain=false);
+public sealed record InstitutionLevelRequest(Guid? StandardLevelId,string Code,string DisplayName,int SortOrder,bool IsCustom=false);
+public sealed record RenameLevelRequest(string DisplayName);
+public sealed record EnableLevelRequest(bool Enabled);
+public sealed record EducationGradeRequest(string Code,string Name,int SortOrder);
+public sealed record InstitutionSubjectRequest(Guid SubjectCatalogItemId,string DisplayName);
+public sealed record SubjectRequestRequest(string ProposedName,string? Description);
+public sealed record ReviewSubjectRequest(bool Approve,string? Notes,string? CatalogCode);
+public sealed record GuardianRequest(string FirstName,string LastName,string Email,string? PhoneNumber);
+public sealed record LinkGuardianRequest(Guid GuardianId,string Relationship,bool IsPrimary=false);
+public sealed record TransferStudentRequest(Guid FromCampusId,Guid ToCampusId,DateOnly EffectiveDate,string? Reason);

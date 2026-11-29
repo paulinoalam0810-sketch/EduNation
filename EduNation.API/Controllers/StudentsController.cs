@@ -1,3 +1,4 @@
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EduNation.API.Models;
 using EduNation.Application.CreateStudent;
@@ -11,6 +12,7 @@ namespace EduNation.API.Controllers
 {
     [Route("api/students")]
     [ApiController]
+    [Authorize(Policy = "Permission:students.read")]
     public class StudentsController : ControllerBase
     {
         private readonly CreateStudentUseCase _createStudentUseCase;
@@ -35,6 +37,7 @@ namespace EduNation.API.Controllers
         }
 
 
+        [Authorize(Policy = "Permission:students.manage")]
         [HttpPost]
         public async Task<IActionResult> CreateStudent(CreateStudentRequest request, CancellationToken cancellationToken)
         {
@@ -59,7 +62,22 @@ namespace EduNation.API.Controllers
             return Ok(students);
         }
 
-        [HttpGet("search")]
+                // Explicit paged listing. The legacy GET endpoint keeps its original array contract.
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetStudentsPaged(
+            [FromQuery] StudentSearchRequest request,
+            CancellationToken cancellationToken)
+        {
+            var criteria = new StudentSearchCriteria
+            {
+                PageNumber = request.PageNumber,
+                PageSize = request.PageSize
+            };
+
+            var result = await _searchStudentsUseCase.ExecuteAsync(criteria, cancellationToken);
+            return Ok(result);
+        }
+[HttpGet("search")]
         public async Task<IActionResult> SearchStudents(
             [FromQuery] StudentSearchRequest request,
             CancellationToken cancellationToken)
@@ -76,6 +94,7 @@ namespace EduNation.API.Controllers
             return Ok(result);
         }
 
+        [Authorize(Policy = "Permission:students.manage")]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> UpdateStudent(Guid id, UpdateStudentRequest request, CancellationToken cancellationToken)
         {
@@ -84,6 +103,7 @@ namespace EduNation.API.Controllers
             return Ok(student);
         }
 
+        [Authorize(Policy = "Permission:students.manage")]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> DeactivateStudent(Guid id, CancellationToken cancellationToken)
         {

@@ -76,6 +76,19 @@ namespace EduNation.Application.Tests
         }
 
         [Fact]
+        public async Task Update_ShouldThrowConflict_WhenNewDateRangeExcludesRecordedAttendanceSessions()
+        {
+            var period = new AcademicPeriod("2025-2026", "2025-2026", new DateOnly(2025, 9, 1), new DateOnly(2026, 6, 30));
+            _repository.Setup(repository => repository.GetByIdAsync(period.Id, It.IsAny<CancellationToken>())).ReturnsAsync(period);
+            _repository.Setup(repository => repository.HasAttendanceSessionsOutsideRangeAsync(period.Id, new DateOnly(2025, 9, 1), new DateOnly(2026, 3, 31), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+            await Assert.ThrowsAsync<ConflictException>(() => new UpdateAcademicPeriodUseCase(_repository.Object).ExecuteAsync(period.Id,
+                new AcademicPeriodRequest { Code = "2025-2026", Name = "2025-2026", StartDate = new DateOnly(2025, 9, 1), EndDate = new DateOnly(2026, 3, 31) }, CancellationToken.None));
+
+            _repository.Verify(repository => repository.UpdateAsync(It.IsAny<AcademicPeriod>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+[Fact]
         public async Task Deactivate_ShouldSetInactiveAndSave()
         {
             var academicPeriod = new AcademicPeriod("Fall 2025", "FALL-2025", new DateOnly(2025, 9, 1), new DateOnly(2025, 12, 15));

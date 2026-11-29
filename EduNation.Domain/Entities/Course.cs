@@ -9,7 +9,7 @@ namespace EduNation.Domain.Entities
         public int Credits { get; private set; }
         public DateTimeOffset CreatedAt { get; private set; }
         public bool IsActive { get; private set; }
-        public Guid? InstitutionId { get; private set; }
+        public Guid InstitutionId { get; private set; }
 
         private Course()
         {
