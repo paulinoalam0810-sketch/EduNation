@@ -76,7 +76,7 @@ namespace EduNation.API.Exceptions
                 {
                     Status = StatusCodes.Status409Conflict,
                     Title = "Conflict",
-                    Detail = "A student with this email already exists."
+                    Detail = "A record with the same unique value already exists."
                 };
 
                 await httpContext.Response.WriteAsJsonAsync(conflictDetails, cancellationToken);

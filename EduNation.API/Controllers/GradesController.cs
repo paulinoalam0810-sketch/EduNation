@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EduNation.API.Models;
 using EduNation.Application.Grades;
@@ -6,6 +7,7 @@ namespace EduNation.API.Controllers
 {
     [Route("api/grades")]
     [ApiController]
+    [Authorize(Policy = "Permission:grades.read")]
     public class GradesController : ControllerBase
     {
         private readonly CreateGradeUseCase _createUseCase;
@@ -16,6 +18,7 @@ namespace EduNation.API.Controllers
         private readonly UpdateGradeUseCase _updateUseCase;
         private readonly SearchGradesUseCase _searchUseCase;
         private readonly GetStudentSectionResultUseCase _resultUseCase;
+        private readonly GetCourseSectionAcademicReportUseCase _sectionReportUseCase;
 
         public GradesController(
             CreateGradeUseCase createUseCase,
@@ -25,7 +28,8 @@ namespace EduNation.API.Controllers
             GetGradesByCourseSectionUseCase getBySectionUseCase,
             UpdateGradeUseCase updateUseCase,
             SearchGradesUseCase searchUseCase,
-            GetStudentSectionResultUseCase resultUseCase)
+            GetStudentSectionResultUseCase resultUseCase,
+            GetCourseSectionAcademicReportUseCase sectionReportUseCase)
         {
             _createUseCase = createUseCase;
             _getByIdUseCase = getByIdUseCase;
@@ -35,8 +39,10 @@ namespace EduNation.API.Controllers
             _updateUseCase = updateUseCase;
             _searchUseCase = searchUseCase;
             _resultUseCase = resultUseCase;
+            _sectionReportUseCase = sectionReportUseCase;
         }
 
+        [Authorize(Policy = "Permission:grades.manage")]
         [HttpPost]
         public async Task<IActionResult> CreateGrade(GradeRequest request, CancellationToken cancellationToken)
         {
@@ -89,11 +95,19 @@ namespace EduNation.API.Controllers
             return Ok(result);
         }
 
+        [Authorize(Policy = "Permission:grades.manage")]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> UpdateGrade(Guid id, UpdateGradeRequest request, CancellationToken cancellationToken)
         {
             var grade = await _updateUseCase.ExecuteAsync(id, request, cancellationToken);
             return Ok(grade);
+        }
+
+        [HttpGet("reports/course-section/{courseSectionId:guid}")]
+        public async Task<IActionResult> GetCourseSectionAcademicReport(Guid courseSectionId, CancellationToken cancellationToken)
+        {
+            var report = await _sectionReportUseCase.ExecuteAsync(courseSectionId, cancellationToken);
+            return Ok(report);
         }
 
         [HttpGet("results/student/{studentId:guid}/course-section/{courseSectionId:guid}")]

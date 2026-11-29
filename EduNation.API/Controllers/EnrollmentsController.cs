@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EduNation.Application.Enrollments;
 
@@ -5,6 +6,7 @@ namespace EduNation.API.Controllers
 {
     [Route("api/enrollments")]
     [ApiController]
+    [Authorize(Policy = "Permission:enrollments.read")]
     public class EnrollmentsController : ControllerBase
     {
         private readonly CreateEnrollmentUseCase _createEnrollmentUseCase;
@@ -15,6 +17,7 @@ namespace EduNation.API.Controllers
         private readonly GetEnrollmentsByCourseSectionUseCase _getEnrollmentsByCourseSectionUseCase;
         private readonly GetEnrollmentsByCourseSectionIdUseCase _getEnrollmentsByCourseSectionIdUseCase;
         private readonly CancelEnrollmentUseCase _cancelEnrollmentUseCase;
+        private readonly GetEnrollmentHistoryUseCase _historyUseCase;
 
         public EnrollmentsController(
             CreateEnrollmentUseCase createEnrollmentUseCase,
@@ -24,7 +27,7 @@ namespace EduNation.API.Controllers
             GetEnrollmentsByStudentIdUseCase getEnrollmentsByStudentIdUseCase,
             GetEnrollmentsByCourseSectionUseCase getEnrollmentsByCourseSectionUseCase,
             GetEnrollmentsByCourseSectionIdUseCase getEnrollmentsByCourseSectionIdUseCase,
-            CancelEnrollmentUseCase cancelEnrollmentUseCase)
+            CancelEnrollmentUseCase cancelEnrollmentUseCase, GetEnrollmentHistoryUseCase historyUseCase)
         {
             _createEnrollmentUseCase = createEnrollmentUseCase;
             _getEnrollmentByIdUseCase = getEnrollmentByIdUseCase;
@@ -34,8 +37,10 @@ namespace EduNation.API.Controllers
             _getEnrollmentsByCourseSectionUseCase = getEnrollmentsByCourseSectionUseCase;
             _getEnrollmentsByCourseSectionIdUseCase = getEnrollmentsByCourseSectionIdUseCase;
             _cancelEnrollmentUseCase = cancelEnrollmentUseCase;
+            _historyUseCase = historyUseCase;
         }
 
+        [Authorize(Policy = "Permission:enrollments.manage")]
         [HttpPost]
         public async Task<IActionResult> CreateEnrollment(EnrollmentRequest request, CancellationToken cancellationToken)
         {
@@ -94,6 +99,14 @@ namespace EduNation.API.Controllers
             return Ok(enrollments);
         }
 
+        [HttpGet("{id:guid}/history")]
+        public async Task<IActionResult> GetEnrollmentHistory(Guid id, CancellationToken cancellationToken)
+        {
+            var history = await _historyUseCase.ExecuteAsync(id, cancellationToken);
+            return Ok(history);
+        }
+
+        [Authorize(Policy = "Permission:enrollments.manage")]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> CancelEnrollment(Guid id, CancellationToken cancellationToken)
         {
