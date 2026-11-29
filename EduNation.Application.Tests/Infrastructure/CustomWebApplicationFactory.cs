@@ -153,12 +153,19 @@ namespace EduNation.Application.Tests.Infrastructure
 
             foreach (var role in roles.Values)
             {
-                var rolePermissionCodes = role.NormalizedName is "STUDENT" or "TESTOPERATOR"
-                    ? permissionCodes.Where(code =>
+                var rolePermissionCodes = role.NormalizedName switch
+                {
+                    "OWNER" or "ADMIN" => permissionCodes,
+                    "COORDINATOR" => permissionCodes.Where(code => code is
+                        "students.read" or "teachers.read" or "courses.read" or "enrollments.read"
+                        or "attendance.read" or "attendance.manage" or "grades.read" or "academic-periods.read"),
+                    "TEACHER" => permissionCodes.Where(code => code == "courses.read"),
+                    "TESTOPERATOR" => permissionCodes.Where(code =>
                         !code.StartsWith("institution.", StringComparison.Ordinal)
                         && !code.StartsWith("roles.", StringComparison.Ordinal)
-                        && code != "audit.read")
-                    : permissionCodes;
+                        && code != "audit.read"),
+                    _ => Array.Empty<string>()
+                };
 
                 foreach (var code in rolePermissionCodes)
                 {
