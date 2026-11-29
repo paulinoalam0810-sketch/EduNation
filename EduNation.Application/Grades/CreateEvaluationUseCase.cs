@@ -41,7 +41,9 @@ namespace EduNation.Application.Grades
                 Weight = evaluation.Weight,
                 EvaluationDate = evaluation.EvaluationDate,
                 CreatedAt = evaluation.CreatedAt,
-                IsActive = evaluation.IsActive
+                IsActive = evaluation.IsActive,
+                IsPublished = evaluation.IsPublished,
+                PublishedAt = evaluation.PublishedAt
             };
         }
     }

@@ -13,5 +13,7 @@ namespace EduNation.Application.Grades
         public DateOnly EvaluationDate { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
         public bool IsActive { get; set; }
+        public bool IsPublished { get; set; }
+        public DateTimeOffset? PublishedAt { get; set; }
     }
 }

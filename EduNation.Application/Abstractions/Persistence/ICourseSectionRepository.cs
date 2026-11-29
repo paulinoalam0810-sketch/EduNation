@@ -11,6 +11,8 @@ namespace EduNation.Application.Abstractions.Persistence
         Task<IReadOnlyList<CourseSection>> GetByAcademicPeriodIdAsync(Guid academicPeriodId, CancellationToken cancellationToken);
         Task<IReadOnlyList<CourseSection>> GetByTeacherIdAsync(Guid teacherId, CancellationToken cancellationToken);
         Task<bool> ExistsByCodeAsync(string code, Guid courseId, Guid academicPeriodId, Guid? excludedId, CancellationToken cancellationToken);
+        Task<int> GetActiveEnrollmentCountAsync(Guid courseSectionId, CancellationToken cancellationToken);
+        Task<bool> HasAcademicHistoryAsync(Guid courseSectionId, CancellationToken cancellationToken);
         Task UpdateAsync(CourseSection courseSection, CancellationToken cancellationToken);
     }
 }

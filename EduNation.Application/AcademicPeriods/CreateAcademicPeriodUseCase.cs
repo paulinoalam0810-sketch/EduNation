@@ -21,6 +21,9 @@ namespace EduNation.Application.AcademicPeriods
             if (await _academicPeriodRepository.ExistsByCodeAsync(academicPeriod.Code, null, cancellationToken))
                 throw new ConflictException("An academic period with this code already exists.");
 
+            if (await _academicPeriodRepository.HasOverlapAsync(academicPeriod.StartDate, academicPeriod.EndDate, null, cancellationToken))
+                throw new ConflictException("Academic periods cannot overlap within the same institution.");
+
             await _academicPeriodRepository.AddAsync(academicPeriod, cancellationToken);
             return AcademicPeriodMapper.ToResponse(academicPeriod);
         }

@@ -22,6 +22,12 @@ namespace EduNation.Application.Grades
             if (evaluation is null)
                 throw new NotFoundException("Evaluation not found.");
 
+            if (evaluation.IsPublished)
+                throw new ConflictException("Published evaluations cannot be modified.");
+
+            if (request.CourseSectionId != evaluation.CourseSectionId)
+                throw new ConflictException("An evaluation cannot be moved to a different course section.");
+
             var courseSection = await _courseSectionRepository.GetByIdAsync(request.CourseSectionId, cancellationToken);
             if (courseSection is null)
                 throw new NotFoundException("Course section not found or inactive.");
