@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using EduNation.Application.Tests.Infrastructure;
 using EduNation.Domain.Entities;
 using EduNation.Infrastructure.Persistence;
@@ -52,16 +55,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
         {
             foreach (var roleName in roleNames)
             {
-                var role = await db.InstitutionRoles.SingleAsync(item =>
-                    item.InstitutionId == InstitutionId
-                    && item.NormalizedName == roleName.ToUpperInvariant());
-                var previousAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
-                    item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
-                db.UserInstitutionRoles.Remove(previousAssignment);
-                db.UserInstitutionRoles.Add(new UserInstitutionRole(
-                    "integration-test-user", InstitutionId, role.Id));
-                db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = roleName;
-                await db.SaveChangesAsync();
+                await AssignRoleAsync(db, roleName);
 
                 using var client = _factory.CreateAuthenticatedClient(roleName, InstitutionId);
                 foreach (var (permission, paths) in endpoints)
@@ -81,13 +75,133 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
         }
         finally
         {
-            var currentAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
-                item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
-            db.UserInstitutionRoles.Remove(currentAssignment);
-            db.UserInstitutionRoles.Add(new UserInstitutionRole(
-                "integration-test-user", InstitutionId, originalRole.Id));
-            db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = "TestOperator";
-            await db.SaveChangesAsync();
+            await RestoreOriginalRoleAsync(db, membership, originalRole);
         }
+    }
+
+    [Fact]
+    public async Task BuiltInRoles_ShouldOnlyPerformWritesGrantedByTheirDefaultPermissionMatrix()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var originalRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian" };
+        var missingId = Guid.Parse("ffffffff-ffff-4fff-8fff-ffffffffffff");
+
+        var writeActions = new (string Permission, HttpMethod Method, string Path, string? Body)[]
+        {
+            ("students.manage", HttpMethod.Put, $"/api/students/{missingId}", """{"firstName":"Test","lastName":"Probe","email":"probe@example.test","dateOfBirth":"2000-01-01"}"""),
+            ("students.manage", HttpMethod.Delete, $"/api/students/{missingId}", null),
+            ("teachers.manage", HttpMethod.Put, $"/api/teachers/{missingId}", """{"firstName":"Test","lastName":"Probe","email":"probe@example.test"}"""),
+            ("teachers.manage", HttpMethod.Delete, $"/api/teachers/{missingId}", null),
+            ("courses.manage", HttpMethod.Put, $"/api/courses/{missingId}", """{"code":"PROBE","name":"Permission probe","credits":1}"""),
+            ("courses.manage", HttpMethod.Delete, $"/api/courses/{missingId}", null),
+            ("enrollments.manage", HttpMethod.Delete, $"/api/enrollments/{missingId}", null),
+            ("attendance.manage", HttpMethod.Put, $"/api/attendances/{missingId}", "0"),
+            ("grades.manage", HttpMethod.Put, $"/api/grades/{missingId}", """{"score":1,"comments":"Permission probe"}"""),
+            ("academic-periods.manage", HttpMethod.Put, $"/api/academic-periods/{missingId}", """{"name":"Permission probe"}"""),
+            ("academic-periods.manage", HttpMethod.Delete, $"/api/academic-periods/{missingId}", null)
+        };
+
+        var expectedManagePermissions = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+        {
+            ["Owner"] = writeActions.Select(action => action.Permission).ToHashSet(StringComparer.Ordinal),
+            ["Admin"] = writeActions.Select(action => action.Permission).ToHashSet(StringComparer.Ordinal),
+            ["Coordinator"] = new HashSet<string>(["attendance.manage"], StringComparer.Ordinal),
+            ["Teacher"] = new HashSet<string>(StringComparer.Ordinal),
+            ["Student"] = new HashSet<string>(StringComparer.Ordinal),
+            ["Guardian"] = new HashSet<string>(StringComparer.Ordinal)
+        };
+
+        try
+        {
+            foreach (var roleName in roleNames)
+            {
+                await AssignRoleAsync(db, roleName);
+                using var client = _factory.CreateAuthenticatedClient(roleName, InstitutionId);
+
+                foreach (var action in writeActions)
+                {
+                    using var request = new HttpRequestMessage(action.Method, action.Path);
+                    if (action.Body is not null)
+                        request.Content = new StringContent(action.Body, Encoding.UTF8, "application/json");
+
+                    using var response = await client.SendAsync(request);
+                    var shouldBeAllowed = expectedManagePermissions[roleName].Contains(action.Permission);
+                    var expectedStatus = shouldBeAllowed ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden;
+
+                    Assert.True(
+                        response.StatusCode == expectedStatus,
+                        $"{roleName} {action.Method} {action.Path} for {action.Permission} returned {(int)response.StatusCode} ({response.StatusCode}); expected {(int)expectedStatus} ({expectedStatus}).");
+                }
+
+                using var createStudentResponse = await client.PostAsJsonAsync("/api/students", new
+                {
+                    firstName = "Role",
+                    lastName = "Permission Probe",
+                    email = $"role-probe-{roleName.ToLowerInvariant()}@example.test",
+                    dateOfBirth = "2000-01-01"
+                });
+
+                if (roleName is "Owner" or "Admin")
+                {
+                    Assert.Equal(HttpStatusCode.Created, createStudentResponse.StatusCode);
+                    var created = await createStudentResponse.Content.ReadFromJsonAsync<JsonElement>();
+                    var studentId = created.GetProperty("id").GetGuid();
+
+                    using var updateResponse = await client.PutAsJsonAsync($"/api/students/{studentId}", new
+                    {
+                        firstName = "Role",
+                        lastName = "Permission Probe Updated",
+                        email = $"role-probe-{roleName.ToLowerInvariant()}@example.test",
+                        dateOfBirth = "2000-01-01"
+                    });
+                    Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+
+                    using var deactivateResponse = await client.DeleteAsync($"/api/students/{studentId}");
+                    Assert.Equal(HttpStatusCode.NoContent, deactivateResponse.StatusCode);
+                }
+                else
+                {
+                    Assert.Equal(HttpStatusCode.Forbidden, createStudentResponse.StatusCode);
+                }
+            }
+        }
+        finally
+        {
+            await RestoreOriginalRoleAsync(db, membership, originalRole);
+        }
+    }
+
+    private static async Task AssignRoleAsync(ApplicationDbContext db, string roleName)
+    {
+        var role = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == roleName.ToUpperInvariant());
+        var previousAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        db.UserInstitutionRoles.Remove(previousAssignment);
+        db.UserInstitutionRoles.Add(new UserInstitutionRole(
+            "integration-test-user", InstitutionId, role.Id));
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = roleName;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task RestoreOriginalRoleAsync(
+        ApplicationDbContext db,
+        UserInstitution membership,
+        InstitutionRole originalRole)
+    {
+        var currentAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        db.UserInstitutionRoles.Remove(currentAssignment);
+        db.UserInstitutionRoles.Add(new UserInstitutionRole(
+            "integration-test-user", InstitutionId, originalRole.Id));
+        db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = "TestOperator";
+        await db.SaveChangesAsync();
     }
 }
