@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/tools/">
+    <Project Path="tools/EduNation.TestDataSeeder/EduNation.TestDataSeeder.csproj" />
+  </Folder>
   <Project Path="EduNation.API/EduNation.API.csproj" />
   <Project Path="EduNation.Application.Tests/EduNation.Application.Tests.csproj" Id="94e2a81d-b2fe-4208-9f15-12a84b51c872" />
   <Project Path="EduNation.Application/EduNation.Application.csproj" />
