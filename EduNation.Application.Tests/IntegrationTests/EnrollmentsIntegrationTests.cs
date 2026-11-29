@@ -218,7 +218,8 @@ namespace EduNation.Application.Tests.Integration
 
             var response = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = courseId.Value,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = courseId.Value,
                 AcademicPeriodId = periodId.Value,
                 TeacherId = teacherId.Value,
                 Code = $"SEC-{Guid.NewGuid():N}".Substring(0, 8),

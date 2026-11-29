@@ -1,0 +1,206 @@
+using Microsoft.Data.SqlClient;
+using Xunit;
+
+namespace EduNation.Application.Tests.Integration;
+
+[Collection("SQL Server integration")]
+public sealed class SqlServerApplicationPrincipalTests
+{
+    private const string ConnectionStringEnvironmentVariable = "EDUNATION_SQLSERVER_APP_TEST_CONNECTION";
+
+    private static async Task AssumeApplicationPrincipalAsync(SqlConnection connection)
+    {
+        if (connection is SqlConnection sqlConnection
+            && !new SqlConnectionStringBuilder(sqlConnection.ConnectionString).IntegratedSecurity)
+        {
+            return;
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "EXECUTE AS LOGIN = N'edunation_app';";
+        await command.ExecuteNonQueryAsync();
+    }
+    [SqlServerApplicationPrincipalFact]
+    public async Task ApplicationPrincipal_ShouldHaveOnlyRuntimeDataPermissions()
+    {
+        var connectionString = Environment.GetEnvironmentVariable(ConnectionStringEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return;
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await AssumeApplicationPrincipalAsync(connection);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                SUSER_SNAME(),
+                USER_NAME(),
+                IS_SRVROLEMEMBER('sysadmin'),
+                IS_ROLEMEMBER('db_owner'),
+                IS_ROLEMEMBER('edunation_app_role'),
+                HAS_PERMS_BY_NAME('dbo.Students', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.Students', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.Students', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.Students', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.Students', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.__EFMigrationsHistory', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionRoles', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionInvitations', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.PermissionDefinitions', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.SuperAdminAccessGrants', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.SuperAdminAuditLogs', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.SuperAdminAuditLogs', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.SuperAdminAuditLogs', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.SuperAdminAuditLogs', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.Campuses', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.Campuses', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.AttendanceSessions', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.EnrollmentHistories', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.EnrollmentHistories', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.SubjectCatalogItems', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.SubjectCatalogItems', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionSubjects', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.SubjectCatalogRequests', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.StudentTransfers', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.StudentTransfers', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.StudentGuardians', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.AspNetRoles', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.AspNetRoles', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.AspNetUserRoles', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.AspNetUserRoles', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('Security.AssignSuperAdminRole', 'OBJECT', 'EXECUTE'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.EnrollmentHistories', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.StudentTransfers', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.Institutions', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.UserInstitutions', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionInvitations', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionRoles', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.SuperAdminAccessGrants', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.RefreshTokens', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.AspNetUsers', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.AuditLogs', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.EnrollmentHistories', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.EnrollmentHistories', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.StudentTransfers', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.StudentTransfers', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.SubjectCatalogItems', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.SubjectCatalogItems', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'ALTER');
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+
+        Assert.Equal("edunation_app", reader.GetString(0));
+        Assert.Equal("edunation_app", reader.GetString(1));
+        Assert.Equal(0, reader.GetInt32(2));
+        Assert.Equal(0, reader.GetInt32(3));
+        Assert.Equal(1, reader.GetInt32(4));
+        Assert.Equal(1, reader.GetInt32(5));
+        Assert.Equal(1, reader.GetInt32(6));
+        Assert.Equal(1, reader.GetInt32(7));
+        Assert.Equal(0, reader.GetInt32(8));
+        Assert.Equal(0, reader.GetInt32(9));
+        Assert.True(reader.IsDBNull(10) || reader.GetInt32(10) == 0);
+        Assert.Equal(1, reader.GetInt32(11));
+        Assert.Equal(1, reader.GetInt32(12));
+        Assert.True(reader.IsDBNull(13) || reader.GetInt32(13) == 0);
+        Assert.Equal(1, reader.GetInt32(14));
+        Assert.Equal(1, reader.GetInt32(15));
+        Assert.Equal(1, reader.GetInt32(16));
+        Assert.True(reader.IsDBNull(17) || reader.GetInt32(17) == 0);
+        Assert.True(reader.IsDBNull(18) || reader.GetInt32(18) == 0);
+        Assert.Equal(1, reader.GetInt32(19));
+        Assert.Equal(1, reader.GetInt32(20));
+        Assert.Equal(1, reader.GetInt32(21));
+        Assert.Equal(1, reader.GetInt32(22));
+        Assert.True(reader.IsDBNull(23) || reader.GetInt32(23) == 0);
+        Assert.Equal(1, reader.GetInt32(24));
+        Assert.Equal(1, reader.GetInt32(25));
+        Assert.True(reader.IsDBNull(26) || reader.GetInt32(26) == 0);
+        Assert.True(reader.IsDBNull(27) || reader.GetInt32(27) == 0);
+        Assert.True(reader.IsDBNull(28) || reader.GetInt32(28) == 0);
+        Assert.True(reader.IsDBNull(29) || reader.GetInt32(29) == 0);
+        Assert.Equal(1, reader.GetInt32(30));
+        Assert.Equal(1, reader.GetInt32(31));
+        Assert.Equal(1, reader.GetInt32(32));
+        Assert.True(reader.IsDBNull(33) || reader.GetInt32(33) == 0);
+        Assert.Equal(1, reader.GetInt32(34));
+        Assert.True(reader.IsDBNull(35) || reader.GetInt32(35) == 0);
+        Assert.True(reader.IsDBNull(36) || reader.GetInt32(36) == 0);
+        Assert.True(reader.IsDBNull(37) || reader.GetInt32(37) == 0);
+        Assert.True(reader.IsDBNull(38) || reader.GetInt32(38) == 0);
+        Assert.Equal(1, reader.GetInt32(39));
+        for (var ordinal = 40; ordinal <= 50; ordinal++)
+            Assert.True(reader.IsDBNull(ordinal) || reader.GetInt32(ordinal) == 0);
+        Assert.Equal(1, reader.GetInt32(51));
+        Assert.Equal(1, reader.GetInt32(52));
+        Assert.Equal(1, reader.GetInt32(53));
+        Assert.Equal(1, reader.GetInt32(54));
+        Assert.Equal(1, reader.GetInt32(55));
+        Assert.Equal(1, reader.GetInt32(56));
+        Assert.Equal(1, reader.GetInt32(57));
+        Assert.True(reader.IsDBNull(58) || reader.GetInt32(58) == 0);
+        Assert.Equal(1, reader.GetInt32(59));
+        Assert.Equal(1, reader.GetInt32(60));
+        Assert.Equal(1, reader.GetInt32(61));
+        Assert.Equal(1, reader.GetInt32(62));
+        Assert.True(reader.IsDBNull(63) || reader.GetInt32(63) == 0);
+    }
+
+[SqlServerApplicationPrincipalFact]
+    public async Task ApplicationPrincipal_ShouldNotReadMigrationHistoryOrAlterTables()
+    {
+        var connectionString = Environment.GetEnvironmentVariable(ConnectionStringEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return;
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await AssumeApplicationPrincipalAsync(connection);
+
+        await using (var readHistoryCommand = connection.CreateCommand())
+        {
+            readHistoryCommand.CommandText = "SELECT COUNT(*) FROM dbo.__EFMigrationsHistory;";
+            var exception = await Assert.ThrowsAsync<SqlException>(
+                () => readHistoryCommand.ExecuteScalarAsync());
+            Assert.Contains(exception.Number, new[] { 229, 1088 });
+        }
+
+        await using (var alterCommand = connection.CreateCommand())
+        {
+            alterCommand.CommandText = "ALTER TABLE dbo.Students ADD __PrivilegeProbe int NULL;";
+            var exception = await Assert.ThrowsAsync<SqlException>(
+                () => alterCommand.ExecuteNonQueryAsync());
+            Assert.Contains(exception.Number, new[] { 229, 1088 });
+        }
+    }
+}
+
+public sealed class SqlServerApplicationPrincipalFactAttribute : FactAttribute
+{
+    public SqlServerApplicationPrincipalFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(
+            Environment.GetEnvironmentVariable("EDUNATION_SQLSERVER_APP_TEST_CONNECTION")))
+        {
+            Skip = "Set EDUNATION_SQLSERVER_APP_TEST_CONNECTION after configuring the dedicated SQL application principal.";
+        }
+    }
+}

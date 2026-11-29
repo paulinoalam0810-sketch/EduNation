@@ -17,6 +17,7 @@ namespace EduNation.Application.Tests.Integration
     {
         private readonly CustomWebApplicationFactory _factory = new();
         private readonly HttpClient _client;
+        private int _periodSequence;
 
         public GradesIntegrationTests()
         {
@@ -182,13 +183,41 @@ namespace EduNation.Application.Tests.Integration
             Assert.Contains(result.Items, g => g.Id == grade.Id);
         }
 
-        [Fact]
+            [Fact]
+    public async Task CourseSectionAcademicReport_ShouldAggregateOnlyPublishedGrades()
+    {
+        var courseSection = await CreateCourseSectionAsync();
+        var gradedEnrollment = await CreateEnrollmentAsync(courseSection);
+        await CreateEnrollmentAsync(courseSection);
+        var evaluation = await CreateEvaluationAsync(courseSection.Id, 100, 50);
+        await CreateGradeAsync(evaluation.Id, gradedEnrollment.Id, 80);
+
+        var publishResponse = await _client.PostAsync($"/api/evaluations/{evaluation.Id}/publish", null);
+        Assert.Equal(HttpStatusCode.OK, publishResponse.StatusCode);
+
+        var response = await _client.GetAsync($"/api/grades/reports/course-section/{courseSection.Id}");
+        var report = await response.Content.ReadFromJsonAsync<CourseSectionAcademicReportResponse>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(report);
+        Assert.Equal(2, report.ActiveStudentCount);
+        Assert.Equal(1, report.StudentsWithPublishedGrades);
+        Assert.Equal(1, report.StudentsPendingGrades);
+        Assert.Equal(80m, report.ClassAverage);
+        Assert.Equal(80m, report.HighestResult);
+        Assert.Equal(80m, report.LowestResult);
+    }
+
+[Fact]
         public async Task GetStudentSectionResult_ShouldReturnWeightedScore()
         {
             var courseSection = await CreateCourseSectionAsync();
             var enrollment = await CreateEnrollmentAsync(courseSection);
             var evaluation = await CreateEvaluationAsync(courseSection.Id, 100, 50);
             await CreateGradeAsync(evaluation.Id, enrollment.Id, 80);
+
+            var publishResponse = await _client.PostAsync($"/api/evaluations/{evaluation.Id}/publish", null);
+            Assert.Equal(HttpStatusCode.OK, publishResponse.StatusCode);
 
             var response = await _client.GetAsync($"/api/grades/results/student/{enrollment.StudentId}/course-section/{courseSection.Id}");
             var result = await response.Content.ReadFromJsonAsync<StudentSectionResultResponse>();
@@ -207,7 +236,8 @@ namespace EduNation.Application.Tests.Integration
 
             var response = await _client.PostAsJsonAsync("/api/coursesections", new CourseSectionRequest
             {
-                CourseId = course.Id,
+                                InstitutionSubjectId = _factory.DefaultInstitutionSubjectId,
+CourseId = course.Id,
                 AcademicPeriodId = period.Id,
                 TeacherId = teacher.Id,
                 Code = $"SEC-{Guid.NewGuid():N}".Substring(0, 8),
@@ -277,12 +307,13 @@ namespace EduNation.Application.Tests.Integration
 
         private async Task<AcademicPeriodResponse> CreatePeriodAsync()
         {
+            var startDate = new DateOnly(2025, 1, 1).AddYears(_periodSequence++);
             var response = await _client.PostAsJsonAsync("/api/academicperiods", new AcademicPeriodRequest
             {
                 Code = $"FALL-{Guid.NewGuid():N}".Substring(0, 10),
-                Name = "Fall 2025",
-                StartDate = new DateOnly(2025, 9, 1),
-                EndDate = new DateOnly(2025, 12, 15)
+                Name = $"Academic period {_periodSequence}",
+                StartDate = startDate,
+                EndDate = startDate.AddMonths(6).AddDays(-1)
             });
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<AcademicPeriodResponse>())!;

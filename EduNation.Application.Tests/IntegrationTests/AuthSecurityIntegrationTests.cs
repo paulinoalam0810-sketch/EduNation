@@ -1,104 +1,504 @@
 using System.Net;
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using EduNation.Application.Tests.Infrastructure;
+using EduNation.Infrastructure.Persistence;
 
-namespace EduNation.Application.Tests.Integration
+namespace EduNation.Application.Tests.Integration;
+
+public sealed class AuthSecurityIntegrationTests : IDisposable
 {
-    public class AuthSecurityIntegrationTests : IDisposable
+    private static readonly Guid InstitutionId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private readonly CustomWebApplicationFactory _factory = new();
+    private readonly HttpClient _client;
+
+    public AuthSecurityIntegrationTests() => _client = _factory.CreateClient();
+
+    public void Dispose()
     {
-        private readonly CustomWebApplicationFactory _factory = new();
-        private readonly HttpClient _client;
+        _client.Dispose();
+        _factory.Dispose();
+    }
 
-        public AuthSecurityIntegrationTests()
+    [Fact]
+    public async Task Register_ShouldBeDisabled_AndRequireInvitation()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/register", new
         {
-            _client = _factory.CreateClient();
-        }
+            Email = $"new-{Guid.NewGuid():N}@example.com",
+            Password = "Password123!",
+            Role = "SuperAdmin"
+        });
 
-        public void Dispose()
-        {
-            _client.Dispose();
-            _factory.Dispose();
-        }
+        Assert.Equal(HttpStatusCode.Gone, response.StatusCode);
+    }
 
-        [Fact]
-        public async Task Register_ShouldIgnorePrivilegedRole()
+    [Fact]
+    public async Task SuperAdminBootstrap_ShouldCreateOnlyTheFirstGlobalAdministrator()
+    {
+        using var anonymousClient = _factory.CreateAnonymousClient();
+        var email = $"root-{Guid.NewGuid():N}@edunation.test";
+        var bootstrapPayload = new
         {
-            var email = $"user{Guid.NewGuid():N}@example.com";
-            var response = await _client.PostAsJsonAsync("/api/auth/register", new
+            BootstrapKey = "TestOnlySuperAdminBootstrapKey_1234567890",
+            Email = email,
+            Password = "StrongPassword123!"
+        };
+
+        using var response = await anonymousClient.PostAsJsonAsync("/api/bootstrap/superadmin", bootstrapPayload);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        using var secondResponse = await anonymousClient.PostAsJsonAsync(
+            "/api/bootstrap/superadmin",
+            new
             {
-                Email = email,
-                Password = "Password123!",
-                Role = "SuperAdmin"
+                BootstrapKey = "TestOnlySuperAdminBootstrapKey_1234567890",
+                Email = $"second-{Guid.NewGuid():N}@edunation.test",
+                Password = "StrongPassword123!"
             });
+        Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
 
-            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-
-            var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { Email = email, Password = "Password123!" });
-            var json = await loginResponse.Content.ReadAsStringAsync();
-            using var document = JsonDocument.Parse(json);
-            var roles = document.RootElement.GetProperty("roles").EnumerateArray().Select(x => x.GetString()).ToList();
-
-            Assert.Contains("Student", roles);
-            Assert.DoesNotContain("SuperAdmin", roles);
-        }
-
-        [Fact]
-        public async Task Register_ShouldRejectDuplicateEmail()
+        using var loginResponse = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
         {
-            var email = $"user{Guid.NewGuid():N}@example.com";
-            await _client.PostAsJsonAsync("/api/auth/register", new { Email = email, Password = "Password123!" });
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        using var loginDocument = JsonDocument.Parse(await loginResponse.Content.ReadAsStringAsync());
+        Assert.True(loginDocument.RootElement.GetProperty("requiresMfaSetup").GetBoolean());
+    }
 
-            var response = await _client.PostAsJsonAsync("/api/auth/register", new { Email = email, Password = "Password123!" });
-
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
-
-        [Fact]
-        public async Task Login_ShouldReturnUnauthorized_WhenCredentialsAreInvalid()
+    [Fact]
+    public async Task SuperAdmin_ShouldRequireMfaAndAcceptAuthenticatorRecoveryCodes()
+    {
+        using var anonymousClient = _factory.CreateAnonymousClient();
+        var email = $"mfa-root-{Guid.NewGuid():N}@edunation.test";
+        using var bootstrapResponse = await anonymousClient.PostAsJsonAsync("/api/bootstrap/superadmin", new
         {
-            var email = $"user{Guid.NewGuid():N}@example.com";
-            await _client.PostAsJsonAsync("/api/auth/register", new { Email = email, Password = "Password123!" });
+            BootstrapKey = "TestOnlySuperAdminBootstrapKey_1234567890",
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.Created, bootstrapResponse.StatusCode);
 
-            var response = await _client.PostAsJsonAsync("/api/auth/login", new { Email = email, Password = "WrongPassword123!" });
-
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        }
-
-        [Fact]
-        public async Task ProtectedEndpoint_ShouldReturnUnauthorized_WhenNoToken()
+        using var setupResponse = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/setup", new
         {
-            var response = await _client.GetAsync("/api/institutions");
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.OK, setupResponse.StatusCode);
 
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        }
+        using var setupDocument = JsonDocument.Parse(await setupResponse.Content.ReadAsStringAsync());
+        var sharedKey = setupDocument.RootElement.GetProperty("sharedKey").GetString()!;
+        var setupCode = GenerateTotpCode(sharedKey);
 
-        [Fact]
-        public async Task CreateInstitution_ShouldReturnForbidden_WhenUserIsNotSuperAdmin()
+        using var scope = _factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var user = await userManager.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        using var enableResponse = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/enable", new
         {
-            var email = $"user{Guid.NewGuid():N}@example.com";
-            await _client.PostAsJsonAsync("/api/auth/register", new { Email = email, Password = "Password123!" });
+            Email = email,
+            Password = "StrongPassword123!",
+            Code = setupCode
+        });
+        var enableBody = await enableResponse.Content.ReadAsStringAsync();
+        Assert.True(enableResponse.StatusCode == HttpStatusCode.OK, enableBody);
+        using var enableDocument = JsonDocument.Parse(await enableResponse.Content.ReadAsStringAsync());
+        Assert.Equal(10, enableDocument.RootElement.GetProperty("recoveryCodes").GetArrayLength());
+        var recoveryCode = enableDocument.RootElement.GetProperty("recoveryCodes")[0].GetString();
 
-            var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { Email = email, Password = "Password123!" });
-            var json = await loginResponse.Content.ReadAsStringAsync();
-            using var document = JsonDocument.Parse(json);
-            var token = document.RootElement.GetProperty("token").GetString();
-
-            _client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-
-            var response = await _client.PostAsJsonAsync("/api/institutions", new { Name = "Test", Code = "TEST" });
-
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        }
-
-        [Fact]
-        public async Task ProtectedEndpoint_ShouldReturnUnauthorized_WhenTokenIsInvalid()
+        using var loginWithoutMfa = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
         {
-            _client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "invalid.token.value");
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, loginWithoutMfa.StatusCode);
 
-            var response = await _client.GetAsync("/api/auth/me");
+        using var loginWithRecoveryCode = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = "StrongPassword123!",
+            RecoveryCode = recoveryCode
+        });
+        Assert.Equal(HttpStatusCode.OK, loginWithRecoveryCode.StatusCode);
 
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var reusedRecoveryCode = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = "StrongPassword123!",
+            RecoveryCode = recoveryCode
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, reusedRecoveryCode.StatusCode);
+
+        var loginCode = GenerateTotpCode(sharedKey);
+        using var loginWithMfa = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = "StrongPassword123!",
+            TwoFactorCode = loginCode
+        });
+        Assert.Equal(HttpStatusCode.OK, loginWithMfa.StatusCode);
+    }
+
+    [Fact]
+    public async Task SuperAdmin_ShouldNeedAuditedScopeBeforeAccessingInstitutionData()
+    {
+        using var anonymousClient = _factory.CreateAnonymousClient();
+        var email = $"scoped-root-{Guid.NewGuid():N}@edunation.test";
+        using var bootstrapResponse = await anonymousClient.PostAsJsonAsync("/api/bootstrap/superadmin", new
+        {
+            BootstrapKey = "TestOnlySuperAdminBootstrapKey_1234567890",
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.Created, bootstrapResponse.StatusCode);
+
+        using var setupResponse = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/setup", new
+        {
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.OK, setupResponse.StatusCode);
+
+        using var setupDocument = JsonDocument.Parse(await setupResponse.Content.ReadAsStringAsync());
+        var sharedKey = setupDocument.RootElement.GetProperty("sharedKey").GetString()!;
+        var setupCode = GenerateTotpCode(sharedKey);
+
+        using var scope = _factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var user = await userManager.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        using var enableResponse = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/enable", new
+        {
+            Email = email,
+            Password = "StrongPassword123!",
+            Code = setupCode
+        });
+        var enableBody = await enableResponse.Content.ReadAsStringAsync();
+        Assert.True(enableResponse.StatusCode == HttpStatusCode.OK, enableBody);
+
+        var loginCode = GenerateTotpCode(sharedKey);
+        using var loginResponse = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = "StrongPassword123!",
+            TwoFactorCode = loginCode
+        });
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        using var loginDocument = JsonDocument.Parse(await loginResponse.Content.ReadAsStringAsync());
+        var globalToken = loginDocument.RootElement.GetProperty("token").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(globalToken));
+        var decodedToken = new JwtSecurityTokenHandler().ReadJwtToken(globalToken!);
+        Assert.Equal("EduNation", decodedToken.Issuer);
+        var tokenUserId = decodedToken.Claims.FirstOrDefault(claim => claim.Type == "sub")?.Value
+            ?? decodedToken.Claims.FirstOrDefault(claim => claim.Type == System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        Assert.Equal(user!.Id, tokenUserId);
+        var tokenStamp = decodedToken.Claims.Single(claim => claim.Type == "security_stamp").Value;
+        var jwtOptions = _factory.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+        new JwtSecurityTokenHandler().ValidateToken(globalToken!, jwtOptions.TokenValidationParameters, out _);
+        using (var verificationScope = _factory.Services.CreateScope())
+        {
+            var verificationUserManager = verificationScope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+            var currentUser = await verificationUserManager.FindByEmailAsync(email);
+            Assert.NotNull(currentUser);
+            Assert.Equal(currentUser!.SecurityStamp, tokenStamp);
         }
+
+        using var globalClient = _factory.CreateAnonymousClient();
+        globalClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", globalToken);
+
+        using var globalMeResponse = await globalClient.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.OK, globalMeResponse.StatusCode);
+
+        using var unscopedResponse = await globalClient.GetAsync($"/api/institutions/{InstitutionId}/users");
+        Assert.Equal(HttpStatusCode.Forbidden, unscopedResponse.StatusCode);
+
+        using var createInstitutionResponse = await globalClient.PostAsJsonAsync("/api/institutions", new
+        {
+            Name = $"Provisioned Academy {Guid.NewGuid():N}",
+            Code = $"ROOT{Guid.NewGuid():N}"[..12],
+            Reason = "Creating a new customer institution."
+        });
+        var createInstitutionBody = await createInstitutionResponse.Content.ReadAsStringAsync();
+        Assert.True(createInstitutionResponse.StatusCode == HttpStatusCode.Created, createInstitutionBody);
+        using var createdInstitutionDocument = JsonDocument.Parse(createInstitutionBody);
+        var scopedInstitutionId = createdInstitutionDocument.RootElement.GetProperty("id").GetGuid();
+
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var provisionedRoles = await dbContext.InstitutionRoles.IgnoreQueryFilters()
+            .Where(item => item.InstitutionId == scopedInstitutionId)
+            .ToListAsync();
+        Assert.Equal(6, provisionedRoles.Count);
+        var ownerRole = provisionedRoles.Single(item => item.NormalizedName == "OWNER");
+
+        using var missingReasonRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/switch-institution")
+        {
+            Content = JsonContent.Create(new { InstitutionId = scopedInstitutionId })
+        };
+        missingReasonRequest.Headers.Add("X-Institution-Id", scopedInstitutionId.ToString());
+        using var missingReasonResponse = await globalClient.SendAsync(missingReasonRequest);
+        Assert.Equal(HttpStatusCode.BadRequest, missingReasonResponse.StatusCode);
+
+        using var switchRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/switch-institution")
+        {
+            Content = JsonContent.Create(new
+            {
+                InstitutionId = scopedInstitutionId,
+                Reason = "Investigating a reported institution security incident."
+            })
+        };
+        switchRequest.Headers.Add("X-Institution-Id", scopedInstitutionId.ToString());
+        using var switchResponse = await globalClient.SendAsync(switchRequest);
+        Assert.Equal(HttpStatusCode.OK, switchResponse.StatusCode);
+        using var switchDocument = JsonDocument.Parse(await switchResponse.Content.ReadAsStringAsync());
+        var scopedToken = switchDocument.RootElement.GetProperty("token").GetString();
+
+        using var scopedClient = _factory.CreateAnonymousClient();
+        scopedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", scopedToken);
+        scopedClient.DefaultRequestHeaders.Add("X-Institution-Id", scopedInstitutionId.ToString());
+
+        using var scopedResponse = await scopedClient.GetAsync($"/api/institutions/{scopedInstitutionId}/users");
+        Assert.Equal(HttpStatusCode.OK, scopedResponse.StatusCode);
+
+        var invitedEmail = $"first-owner-{Guid.NewGuid():N}@edunation.test";
+        using var ownerInvitationResponse = await scopedClient.PostAsJsonAsync(
+            $"/api/institutions/{scopedInstitutionId}/invitations/owner",
+            new
+            {
+                Email = invitedEmail,
+                RoleId = ownerRole.Id,
+                Reason = "Assigning the first institutional Owner."
+            });
+        var ownerInvitationBody = await ownerInvitationResponse.Content.ReadAsStringAsync();
+        Assert.True(ownerInvitationResponse.StatusCode == HttpStatusCode.Created, ownerInvitationBody);
+        using var ownerInvitationDocument = JsonDocument.Parse(ownerInvitationBody);
+        Assert.True(ownerInvitationDocument.RootElement.GetProperty("emailQueued").GetBoolean());
+        Assert.False(ownerInvitationDocument.RootElement.TryGetProperty("token", out _));
+        var invitationToken = await EmailOutboxTestHelper.GetInvitationTokenAsync(
+            _factory.Services, dbContext, invitedEmail);
+
+        using var invitationClient = _factory.CreateAnonymousClient();
+        using var acceptOwnerResponse = await invitationClient.PostAsJsonAsync(
+            $"/api/invitations/accept?institutionId={scopedInstitutionId}",
+            new { Token = invitationToken, Password = "StrongPassword123!" });
+        var acceptOwnerBody = await acceptOwnerResponse.Content.ReadAsStringAsync();
+        Assert.True(acceptOwnerResponse.StatusCode == HttpStatusCode.OK, acceptOwnerBody);
+
+        var firstOwner = await userManager.FindByEmailAsync(invitedEmail);
+        Assert.NotNull(firstOwner);
+        var firstOwnerMembership = await dbContext.UserInstitutions.SingleAsync(item =>
+            item.UserId == firstOwner!.Id && item.InstitutionId == scopedInstitutionId);
+        Assert.Equal("Owner", firstOwnerMembership.Role);
+
+        var grant = await dbContext.SuperAdminAccessGrants.SingleAsync(item =>
+            item.UserId == user!.Id && item.InstitutionId == scopedInstitutionId && item.RevokedAt == null);
+
+        using (var auditPageResponse = await globalClient.GetAsync("/api/superadmin/audit?page=1&pageSize=5"))
+        {
+            Assert.Equal(HttpStatusCode.OK, auditPageResponse.StatusCode);
+            using var auditPage = JsonDocument.Parse(await auditPageResponse.Content.ReadAsStringAsync());
+            Assert.Equal(1, auditPage.RootElement.GetProperty("page").GetInt32());
+            Assert.Equal(5, auditPage.RootElement.GetProperty("pageSize").GetInt32());
+            Assert.True(auditPage.RootElement.GetProperty("total").GetInt32() > 0);
+            Assert.True(auditPage.RootElement.GetProperty("items").GetArrayLength() > 0);
+        }
+
+        using (var invalidRevokeResponse = await globalClient.PostAsJsonAsync(
+            $"/api/superadmin/access-grants/{grant.Id}/revoke",
+            new { Reason = "Too short" }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, invalidRevokeResponse.StatusCode);
+            using var invalidBody = JsonDocument.Parse(await invalidRevokeResponse.Content.ReadAsStringAsync());
+            Assert.Equal(
+                "A reason of 10 to 500 characters is required.",
+                invalidBody.RootElement.GetProperty("error").GetString());
+        }
+
+        using var revokeRequest = new HttpRequestMessage(
+            HttpMethod.Post, $"/api/superadmin/access-grants/{grant.Id}/revoke")
+        {
+            Content = JsonContent.Create(new { Reason = "The investigation access window has ended." })
+        };
+        using var revokeResponse = await globalClient.SendAsync(revokeRequest);
+        Assert.Equal(HttpStatusCode.NoContent, revokeResponse.StatusCode);
+
+        using var afterRevokeResponse = await scopedClient.GetAsync($"/api/institutions/{scopedInstitutionId}/users");
+        Assert.Equal(HttpStatusCode.Forbidden, afterRevokeResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_ShouldReturnUnauthorized_WhenCredentialsAreInvalid()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = "integration-test-user@edunation.test",
+            Password = "WrongPassword123!"
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_ShouldIssueShortLivedAccessAndRefreshTokens()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new
+            {
+                Email = "integration-test-user@edunation.test",
+                Password = "TestPassword123!"
+            })
+        };
+        request.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+
+        using var response = await _client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+
+        using var document = JsonDocument.Parse(body);
+        Assert.False(string.IsNullOrWhiteSpace(document.RootElement.GetProperty("token").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(document.RootElement.GetProperty("refreshToken").GetString()));
+        Assert.Equal(900, document.RootElement.GetProperty("expiresIn").GetInt32());
+    }
+
+    [Fact]
+    public async Task Refresh_ShouldRotateToken_AndRejectReuse()
+    {
+        using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new
+            {
+                Email = "integration-test-user@edunation.test",
+                Password = "TestPassword123!"
+            })
+        };
+        loginRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+
+        using var loginResponse = await _client.SendAsync(loginRequest);
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        using var loginDocument = JsonDocument.Parse(await loginResponse.Content.ReadAsStringAsync());
+        var originalRefresh = loginDocument.RootElement.GetProperty("refreshToken").GetString();
+
+        using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
+        {
+            Content = JsonContent.Create(new { RefreshToken = originalRefresh, InstitutionId })
+        };
+        refreshRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+
+        using var refreshResponse = await _client.SendAsync(refreshRequest);
+        Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
+        using var refreshDocument = JsonDocument.Parse(await refreshResponse.Content.ReadAsStringAsync());
+        var replacement = refreshDocument.RootElement.GetProperty("refreshToken").GetString();
+        Assert.NotEqual(originalRefresh, replacement);
+
+        using var reuseRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
+        {
+            Content = JsonContent.Create(new { RefreshToken = originalRefresh, InstitutionId })
+        };
+        reuseRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+
+        using var reuseResponse = await _client.SendAsync(reuseRequest);
+        Assert.Equal(HttpStatusCode.Unauthorized, reuseResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_ShouldRevokeRefreshSessions()
+    {
+        using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new
+            {
+                Email = "integration-test-user@edunation.test",
+                Password = "TestPassword123!"
+            })
+        };
+        loginRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+
+        using var loginResponse = await _client.SendAsync(loginRequest);
+        using var loginDocument = JsonDocument.Parse(await loginResponse.Content.ReadAsStringAsync());
+        var refreshToken = loginDocument.RootElement.GetProperty("refreshToken").GetString();
+
+        using var logoutResponse = await _client.PostAsync("/api/auth/logout", null);
+        Assert.Equal(HttpStatusCode.NoContent, logoutResponse.StatusCode);
+
+        using var staleAccessResponse = await _client.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, staleAccessResponse.StatusCode);
+
+        using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
+        {
+            Content = JsonContent.Create(new { RefreshToken = refreshToken, InstitutionId })
+        };
+        refreshRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+        using var refreshResponse = await _client.SendAsync(refreshRequest);
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProtectedEndpoint_ShouldReturnUnauthorized_WhenNoToken()
+    {
+        _client.DefaultRequestHeaders.Authorization = null;
+        var response = await _client.GetAsync("/api/institutions");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateInstitution_ShouldReturnForbidden_WhenUserIsNotSuperAdmin()
+    {
+        var response = await _client.PostAsJsonAsync("/api/institutions", new { Name = "Test", Code = "TEST" });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProtectedEndpoint_ShouldReturnUnauthorized_WhenTokenIsInvalid()
+    {
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid.token.value");
+        var response = await _client.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    private static string GenerateTotpCode(string base32Secret)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var normalized = base32Secret.TrimEnd('=').ToUpperInvariant();
+        var secret = new List<byte>();
+        var buffer = 0;
+        var bitsLeft = 0;
+
+        foreach (var character in normalized)
+        {
+            var value = alphabet.IndexOf(character);
+            if (value < 0) throw new ArgumentException("Invalid Base32 secret.", nameof(base32Secret));
+            buffer = (buffer << 5) | value;
+            bitsLeft += 5;
+            if (bitsLeft >= 8)
+            {
+                bitsLeft -= 8;
+                secret.Add((byte)((buffer >> bitsLeft) & 0xff));
+            }
+        }
+
+        var counter = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
+        Span<byte> counterBytes = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64BigEndian(counterBytes, counter);
+        var hash = HMACSHA1.HashData(secret.ToArray(), counterBytes);
+        var offset = hash[^1] & 0x0f;
+        var binaryCode = ((hash[offset] & 0x7f) << 24)
+            | ((hash[offset + 1] & 0xff) << 16)
+            | ((hash[offset + 2] & 0xff) << 8)
+            | (hash[offset + 3] & 0xff);
+
+        return (binaryCode % 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
     }
 }

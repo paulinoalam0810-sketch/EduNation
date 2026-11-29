@@ -135,6 +135,40 @@ namespace EduNation.Application.Tests.Integration
             Assert.Single(page.Items);
         }
 
+        [Fact]
+        public async Task GetTeachersPaged_ShouldReturnPagedResult_WithoutChangingLegacyGetContract()
+        {
+            await CreateTeacherAsync("One", "Alpha", string.Concat("paged-one-", Guid.NewGuid().ToString("N"), "@example.com"));
+            await CreateTeacherAsync("Two", "Beta", string.Concat("paged-two-", Guid.NewGuid().ToString("N"), "@example.com"));
+            await CreateTeacherAsync("Three", "Gamma", string.Concat("paged-three-", Guid.NewGuid().ToString("N"), "@example.com"));
+
+            var pagedResponse = await _client.GetAsync("/api/teachers/paged?pageNumber=2&pageSize=1");
+            var page = await pagedResponse.Content.ReadFromJsonAsync<PagedResult<TeacherResponse>>();
+            var legacyResponse = await _client.GetAsync("/api/teachers");
+            var legacyItems = await legacyResponse.Content.ReadFromJsonAsync<List<TeacherResponse>>();
+
+            Assert.Equal(HttpStatusCode.OK, pagedResponse.StatusCode);
+            Assert.NotNull(page);
+            Assert.Equal(2, page.PageNumber);
+            Assert.Equal(1, page.PageSize);
+            Assert.Equal(3, page.TotalCount);
+            Assert.Equal("Beta", Assert.Single(page.Items).LastName);
+
+            Assert.Equal(HttpStatusCode.OK, legacyResponse.StatusCode);
+            Assert.NotNull(legacyItems);
+            Assert.Equal(3, legacyItems.Count);
+        }
+
+        [Theory]
+        [InlineData(0, 10)]
+        [InlineData(1, 101)]
+        public async Task GetTeachersPaged_ShouldRejectInvalidPagination(int pageNumber, int pageSize)
+        {
+            var response = await _client.GetAsync(
+                $"/api/teachers/paged?pageNumber={pageNumber}&pageSize={pageSize}");
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
         private async Task<TeacherResponse> CreateTeacherAsync(string firstName, string lastName, string email)
         {
             var response = await _client.PostAsJsonAsync("/api/teachers", new TeacherRequest

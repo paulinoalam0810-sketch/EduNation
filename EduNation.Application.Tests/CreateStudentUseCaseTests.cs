@@ -54,6 +54,23 @@ namespace EduNation.Application.Tests
         }
 
         [Fact]
+        public async Task CreateStudentUseCase_ShouldRejectValuesThatExceedDatabaseColumnLengths()
+        {
+            var request = new CreateStudentRequest
+            {
+                FirstName = new string('A', 101),
+                LastName = "Paulino",
+                Email = "alam@example.com",
+                DateOfBirth = new DateOnly(2008, 10, 8)
+            };
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                _createStudentUseCase.ExecuteAsync(request, CancellationToken.None));
+
+            _studentRepository.Verify(r => r.AddAsync(It.IsAny<Student>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
         public async Task CreateStudentUseCase_ShouldThrowArgumentException_WhenEmailIsInvalid()
         {
             //Arrange

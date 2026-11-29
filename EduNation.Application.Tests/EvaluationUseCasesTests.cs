@@ -50,7 +50,34 @@ namespace EduNation.Application.Tests
                 }, CancellationToken.None));
         }
 
-        [Fact]
+                [Fact]
+        public async Task Update_ShouldThrowConflict_WhenChangingCourseSection()
+        {
+            var originalSectionId = Guid.NewGuid();
+            var evaluation = new Evaluation(originalSectionId, "Midterm", null, 100, 30, new DateOnly(2025, 10, 1));
+            var otherSection = new CourseSection(Guid.NewGuid(), Guid.NewGuid(), null, "SEC-2", "Afternoon", 30);
+            _evaluationRepository.Setup(r => r.GetByIdAsync(evaluation.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(evaluation);
+            _courseSectionRepository.Setup(r => r.GetByIdAsync(otherSection.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(otherSection);
+
+            await Assert.ThrowsAsync<ConflictException>(() => new UpdateEvaluationUseCase(
+                _evaluationRepository.Object,
+                _courseSectionRepository.Object).ExecuteAsync(
+                    evaluation.Id,
+                    new EvaluationRequest
+                    {
+                        CourseSectionId = otherSection.Id,
+                        Name = "Midterm updated",
+                        MaxScore = 100,
+                        Weight = 30,
+                        EvaluationDate = new DateOnly(2025, 10, 2)
+                    },
+                    CancellationToken.None));
+
+            _evaluationRepository.Verify(r => r.UpdateAsync(It.IsAny<Evaluation>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+[Fact]
         public async Task GetById_ShouldThrowNotFound_WhenMissing()
         {
             _evaluationRepository.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))

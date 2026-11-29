@@ -200,7 +200,7 @@ namespace EduNation.Application.Tests.Integration
             Assert.NotNull(problemDetails);
             Assert.Equal((int)HttpStatusCode.Conflict, problemDetails.Status);
             Assert.Equal("Conflict", problemDetails.Title);
-            Assert.Equal("A student with this email already exists.", problemDetails.Detail);
+            Assert.Equal("A record with the same unique value already exists.", problemDetails.Detail);
             Assert.DoesNotContain("SqlException", responseBody, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("SQL Server", responseBody, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("StudentsDB", responseBody, StringComparison.OrdinalIgnoreCase);
@@ -374,6 +374,40 @@ namespace EduNation.Application.Tests.Integration
             Assert.Equal("FilterKey Two", result.Items[0].FirstName);
         }
 
+        [Fact]
+        public async Task GetStudentsPaged_ShouldReturnPagedResult_WithoutChangingLegacyGetContract()
+        {
+            await CreateStudentAsync("One", "Alpha", string.Concat("paged-one-", Guid.NewGuid().ToString("N"), "@example.com"));
+            await CreateStudentAsync("Two", "Beta", string.Concat("paged-two-", Guid.NewGuid().ToString("N"), "@example.com"));
+            await CreateStudentAsync("Three", "Gamma", string.Concat("paged-three-", Guid.NewGuid().ToString("N"), "@example.com"));
+
+            var pagedResponse = await _client.GetAsync("/api/students/paged?pageNumber=2&pageSize=1");
+            var page = await pagedResponse.Content.ReadFromJsonAsync<PagedResult<StudentResponse>>();
+            var legacyResponse = await _client.GetAsync("/api/students");
+            var legacyItems = await legacyResponse.Content.ReadFromJsonAsync<List<StudentResponse>>();
+
+            Assert.Equal(HttpStatusCode.OK, pagedResponse.StatusCode);
+            Assert.NotNull(page);
+            Assert.Equal(2, page.PageNumber);
+            Assert.Equal(1, page.PageSize);
+            Assert.Equal(3, page.TotalCount);
+            Assert.Equal("Beta", Assert.Single(page.Items).LastName);
+
+            Assert.Equal(HttpStatusCode.OK, legacyResponse.StatusCode);
+            Assert.NotNull(legacyItems);
+            Assert.Equal(3, legacyItems.Count);
+        }
+
+        [Theory]
+        [InlineData(0, 10)]
+        [InlineData(1, 101)]
+        public async Task GetStudentsPaged_ShouldRejectInvalidPagination(int pageNumber, int pageSize)
+        {
+            var response = await _client.GetAsync(
+                $"/api/students/paged?pageNumber={pageNumber}&pageSize={pageSize}");
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
         private async Task<CreateStudentResponse> CreateStudentAsync(string firstName, string lastName, string email)
         {
             var request = new CreateStudentRequest
