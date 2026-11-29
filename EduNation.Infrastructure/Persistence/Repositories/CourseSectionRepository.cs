@@ -87,15 +87,53 @@ namespace EduNation.Infrastructure.Persistence.Repositories
                 cancellationToken);
         }
 
+        public Task<int> GetActiveEnrollmentCountAsync(Guid courseSectionId, CancellationToken cancellationToken)
+            => _applicationDbContext.Enrollments.CountAsync(enrollment => enrollment.CourseSectionId == courseSectionId && enrollment.Status == EnrollmentStatus.Active, cancellationToken);
+
+        public async Task<bool> HasAcademicHistoryAsync(Guid courseSectionId, CancellationToken cancellationToken)
+        {
+            return await _applicationDbContext.Enrollments.AnyAsync(item => item.CourseSectionId == courseSectionId, cancellationToken)
+                || await _applicationDbContext.Evaluations.AnyAsync(item => item.CourseSectionId == courseSectionId, cancellationToken)
+                || await _applicationDbContext.AttendanceSessions.AnyAsync(item => item.CourseSectionId == courseSectionId, cancellationToken);
+        }
+
         public async Task UpdateAsync(CourseSection courseSection, CancellationToken cancellationToken)
         {
+            await using var transaction = await _applicationDbContext.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, cancellationToken);
             try
             {
+                _applicationDbContext.ChangeTracker.DetectChanges();
+                var sectionEntry = _applicationDbContext.Entry(courseSection);
+                var academicStructureChanged = sectionEntry.Property(item => item.CourseId).IsModified
+                    || sectionEntry.Property(item => item.AcademicPeriodId).IsModified
+                    || sectionEntry.Property(item => item.InstitutionSubjectId).IsModified;
+                if (academicStructureChanged && await HasAcademicHistoryAsync(courseSection.Id, cancellationToken))
+                {
+                    throw new ConflictException(
+                        "A course section with enrollments, evaluations, or attendance history cannot change its course, academic period, or subject.");
+                }
+
+                var activeEnrollmentCount = await _applicationDbContext.Enrollments.CountAsync(
+                    enrollment => enrollment.CourseSectionId == courseSection.Id
+                        && enrollment.Status == EnrollmentStatus.Active,
+                    cancellationToken);
+
+                if (courseSection.Capacity < activeEnrollmentCount)
+                    throw new ConflictException($"Capacity cannot be lower than the {activeEnrollmentCount} active enrollments already assigned to this section.");
+
                 await _applicationDbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
             }
             catch (DbUpdateException exception) when (IsUniqueConstraintViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 throw new ConflictException("A course section with this code already exists for the course and period.");
+            }
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
             }
         }
 

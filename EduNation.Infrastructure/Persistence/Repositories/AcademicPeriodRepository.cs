@@ -18,17 +18,33 @@ namespace EduNation.Infrastructure.Persistence.Repositories
 
         public async Task<AcademicPeriod> AddAsync(AcademicPeriod academicPeriod, CancellationToken cancellationToken)
         {
-            await _applicationDbContext.AcademicPeriods.AddAsync(academicPeriod, cancellationToken);
+            await using var transaction = await _applicationDbContext.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, cancellationToken);
             try
             {
+                var overlaps = await _applicationDbContext.AcademicPeriods.AnyAsync(period =>
+                    period.IsActive
+                    && academicPeriod.StartDate <= period.EndDate
+                    && academicPeriod.EndDate >= period.StartDate,
+                    cancellationToken);
+                if (overlaps)
+                    throw new ConflictException("Academic periods cannot overlap within the same institution.");
+
+                await _applicationDbContext.AcademicPeriods.AddAsync(academicPeriod, cancellationToken);
                 await _applicationDbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return academicPeriod;
             }
             catch (DbUpdateException exception) when (IsUniqueConstraintViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 throw new ConflictException("An academic period with this code already exists.");
             }
-
-            return academicPeriod;
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
         }
 
         public Task<AcademicPeriod?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
@@ -54,15 +70,53 @@ namespace EduNation.Infrastructure.Persistence.Repositories
                 cancellationToken);
         }
 
+        public Task<bool> HasOverlapAsync(DateOnly startDate, DateOnly endDate, Guid? excludedId, CancellationToken cancellationToken)
+        {
+            return _applicationDbContext.AcademicPeriods.AnyAsync(period =>
+                period.IsActive
+                && (!excludedId.HasValue || period.Id != excludedId.Value)
+                && startDate <= period.EndDate
+                && endDate >= period.StartDate,
+                cancellationToken);
+        }
+        public Task<bool> HasAttendanceSessionsOutsideRangeAsync(Guid academicPeriodId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken)
+        {
+            return (
+                from session in _applicationDbContext.AttendanceSessions
+                join section in _applicationDbContext.CourseSections on session.CourseSectionId equals section.Id
+                where section.AcademicPeriodId == academicPeriodId
+                    && (session.SessionDate < startDate || session.SessionDate > endDate)
+                select session.Id
+            ).AnyAsync(cancellationToken);
+        }
+
         public async Task UpdateAsync(AcademicPeriod academicPeriod, CancellationToken cancellationToken)
         {
+            await using var transaction = await _applicationDbContext.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, cancellationToken);
             try
             {
+                var overlaps = await _applicationDbContext.AcademicPeriods.AnyAsync(period =>
+                    period.IsActive
+                    && period.Id != academicPeriod.Id
+                    && academicPeriod.StartDate <= period.EndDate
+                    && academicPeriod.EndDate >= period.StartDate,
+                    cancellationToken);
+                if (overlaps)
+                    throw new ConflictException("Academic periods cannot overlap within the same institution.");
+
                 await _applicationDbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
             }
             catch (DbUpdateException exception) when (IsUniqueConstraintViolation(exception))
             {
+                await transaction.RollbackAsync(cancellationToken);
                 throw new ConflictException("An academic period with this code already exists.");
+            }
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
             }
         }
 

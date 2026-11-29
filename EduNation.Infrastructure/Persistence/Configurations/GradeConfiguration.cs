@@ -17,24 +17,28 @@ namespace EduNation.Infrastructure.Persistence.Configurations
             builder.Property(grade => grade.Comments).HasMaxLength(1000);
             builder.Property(grade => grade.CreatedAt).IsRequired();
             builder.Property(grade => grade.UpdatedAt).IsRequired();
-            builder.Property(grade => grade.InstitutionId);
+            builder.Property(grade => grade.InstitutionId).IsRequired();
+
+            builder.HasAlternateKey(grade => new { grade.InstitutionId, grade.Id });
 
             builder.HasOne<Institution>()
                 .WithMany()
                 .HasForeignKey(grade => grade.InstitutionId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            builder.HasIndex(grade => new { grade.EvaluationId, grade.EnrollmentId })
+            builder.HasIndex(grade => new { grade.InstitutionId, grade.EvaluationId, grade.EnrollmentId })
                 .IsUnique();
 
             builder.HasOne<Evaluation>()
                 .WithMany()
-                .HasForeignKey(grade => grade.EvaluationId)
+                .HasForeignKey(grade => new { grade.InstitutionId, grade.EvaluationId })
+                .HasPrincipalKey(evaluation => new { evaluation.InstitutionId, evaluation.Id })
                 .OnDelete(DeleteBehavior.Restrict);
 
             builder.HasOne<Enrollment>()
                 .WithMany()
-                .HasForeignKey(grade => grade.EnrollmentId)
+                .HasForeignKey(grade => new { grade.InstitutionId, grade.EnrollmentId })
+                .HasPrincipalKey(enrollment => new { enrollment.InstitutionId, enrollment.Id })
                 .OnDelete(DeleteBehavior.Restrict);
         }
     }

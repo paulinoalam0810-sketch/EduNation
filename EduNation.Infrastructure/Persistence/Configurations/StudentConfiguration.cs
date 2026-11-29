@@ -9,41 +9,30 @@ namespace EduNation.Infrastructure.Persistence.Configurations
         public void Configure(EntityTypeBuilder<Student> builder)
         {
             builder.ToTable("Students");
+            builder.HasKey(student => student.Id);
+            builder.Property(student => student.Id).ValueGeneratedNever();
+            builder.Property(student => student.FirstName).IsRequired().HasMaxLength(100);
+            builder.Property(student => student.LastName).IsRequired().HasMaxLength(100);
+            builder.Property(student => student.Email).IsRequired().HasMaxLength(254);
+            builder.Property(student => student.DateOfBirth).IsRequired();
+            builder.Property(student => student.CreatedAt).IsRequired();
+            builder.Property(student => student.IsActive).IsRequired();
+            builder.Property(student => student.InstitutionId).IsRequired();
 
-            builder.HasKey(s => s.Id);
+            builder.HasAlternateKey(student => new { student.InstitutionId, student.Id });
 
-            builder.Property(s => s.Id)
-                .ValueGeneratedNever();
-
-            builder.Property(s => s.FirstName)
-                .IsRequired()
-                .HasMaxLength(100);
-
-            builder.Property(s => s.LastName)
-                .IsRequired()
-                .HasMaxLength(100);
-
-            builder.Property(s => s.Email)
-                .IsRequired()
-                .HasMaxLength(254);
-
-            builder.HasIndex(s => s.Email)
+            builder.HasIndex(student => new { student.InstitutionId, student.Email })
                 .IsUnique();
-                
-            builder.Property(s => s.DateOfBirth)
-                .IsRequired();
 
-            builder.Property(s => s.CreatedAt)
-                .IsRequired();
-
-            builder.Property(s => s.IsActive)
-                .IsRequired();
-
-            builder.Property(s => s.InstitutionId);
+            builder.HasOne<Campus>()
+                .WithMany()
+                .HasForeignKey(student => new { student.InstitutionId, student.CampusId })
+                .HasPrincipalKey(campus => new { campus.InstitutionId, campus.Id })
+                .OnDelete(DeleteBehavior.Restrict);
 
             builder.HasOne<Institution>()
                 .WithMany()
-                .HasForeignKey(s => s.InstitutionId)
+                .HasForeignKey(student => student.InstitutionId)
                 .OnDelete(DeleteBehavior.Restrict);
         }
     }

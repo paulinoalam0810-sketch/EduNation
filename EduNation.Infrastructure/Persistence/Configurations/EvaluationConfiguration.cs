@@ -19,18 +19,23 @@ namespace EduNation.Infrastructure.Persistence.Configurations
             builder.Property(evaluation => evaluation.EvaluationDate).IsRequired();
             builder.Property(evaluation => evaluation.CreatedAt).IsRequired();
             builder.Property(evaluation => evaluation.IsActive).IsRequired();
-            builder.Property(evaluation => evaluation.InstitutionId);
+            builder.Property(evaluation => evaluation.IsPublished).IsRequired();
+            builder.Property(evaluation => evaluation.PublishedAt);
+            builder.Property(evaluation => evaluation.InstitutionId).IsRequired();
+
+            builder.HasAlternateKey(evaluation => new { evaluation.InstitutionId, evaluation.Id });
 
             builder.HasOne<Institution>()
                 .WithMany()
                 .HasForeignKey(evaluation => evaluation.InstitutionId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            builder.HasIndex(evaluation => evaluation.CourseSectionId);
+            builder.HasIndex(evaluation => new { evaluation.InstitutionId, evaluation.CourseSectionId });
 
             builder.HasOne<CourseSection>()
                 .WithMany()
-                .HasForeignKey(evaluation => evaluation.CourseSectionId)
+                .HasForeignKey(evaluation => new { evaluation.InstitutionId, evaluation.CourseSectionId })
+                .HasPrincipalKey(section => new { section.InstitutionId, section.Id })
                 .OnDelete(DeleteBehavior.Restrict);
         }
     }
