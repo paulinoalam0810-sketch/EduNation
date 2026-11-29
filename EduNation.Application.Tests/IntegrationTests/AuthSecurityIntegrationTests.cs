@@ -191,6 +191,63 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task MfaLogin_ShouldLockOutAccountAfterRepeatedInvalidAuthenticatorCodes()
+    {
+        using var anonymousClient = _factory.CreateAnonymousClient();
+        var email = $"mfa-lockout-{Guid.NewGuid():N}@edunation.test";
+        using var bootstrapResponse = await anonymousClient.PostAsJsonAsync("/api/bootstrap/superadmin", new
+        {
+            BootstrapKey = "TestOnlySuperAdminBootstrapKey_1234567890",
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.Created, bootstrapResponse.StatusCode);
+
+        using var setupResponse = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/setup", new
+        {
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.OK, setupResponse.StatusCode);
+        using var setupDocument = JsonDocument.Parse(await setupResponse.Content.ReadAsStringAsync());
+        var sharedKey = setupDocument.RootElement.GetProperty("sharedKey").GetString()!;
+        var validCode = GenerateTotpCode(sharedKey);
+
+        using var enableResponse = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/enable", new
+        {
+            Email = email,
+            Password = "StrongPassword123!",
+            Code = validCode
+        });
+        Assert.Equal(HttpStatusCode.OK, enableResponse.StatusCode);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var invalidLogin = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
+            {
+                Email = email,
+                Password = "StrongPassword123!",
+                TwoFactorCode = "000000"
+            });
+            Assert.Equal(HttpStatusCode.Unauthorized, invalidLogin.StatusCode);
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var user = await userManager.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        Assert.True(await userManager.IsLockedOutAsync(user!));
+
+        using var loginWhileLocked = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
+        {
+            Email = email,
+            Password = "StrongPassword123!",
+            TwoFactorCode = validCode
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, loginWhileLocked.StatusCode);
+    }
+
+    [Fact]
     public async Task SuperAdmin_ShouldNeedAuditedScopeBeforeAccessingInstitutionData()
     {
         using var anonymousClient = _factory.CreateAnonymousClient();

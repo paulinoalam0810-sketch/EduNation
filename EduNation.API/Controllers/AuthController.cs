@@ -22,7 +22,6 @@ namespace EduNation.API.Controllers;
 public sealed class AuthController : ControllerBase
 {
     private readonly UserManager<IdentityUser> _userManager;
-    private readonly SignInManager<IdentityUser> _signInManager;
     private readonly IConfiguration _configuration;
     private readonly IAuthPersistenceRepository _authRepository;
     private readonly RefreshTokenService _refreshTokens;
@@ -35,7 +34,6 @@ public sealed class AuthController : ControllerBase
 
     public AuthController(
         UserManager<IdentityUser> userManager,
-        SignInManager<IdentityUser> signInManager,
         IConfiguration configuration,
         IAuthPersistenceRepository authRepository,
         RefreshTokenService refreshTokens,
@@ -44,7 +42,6 @@ public sealed class AuthController : ControllerBase
         IWebHostEnvironment environment)
     {
         _userManager = userManager;
-        _signInManager = signInManager;
         _configuration = configuration;
         _authRepository = authRepository;
         _refreshTokens = refreshTokens;
@@ -103,10 +100,15 @@ public sealed class AuthController : ControllerBase
 
         var validCode = await _userManager.VerifyTwoFactorTokenAsync(
             user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.Code);
-        if (!validCode) return BadRequest(new { error = "Authenticator code is invalid." });
+        if (!validCode)
+        {
+            await _userManager.AccessFailedAsync(user);
+            return BadRequest(new { error = "Authenticator code is invalid." });
+        }
 
         var result = await _userManager.SetTwoFactorEnabledAsync(user, true);
         if (!result.Succeeded) return BadRequest(result.Errors.Select(error => new { error.Code, error.Description }));
+        await _userManager.ResetAccessFailedCountAsync(user);
         var recoveryCodes = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
         return Ok(new { recoveryCodes });
     }
@@ -118,11 +120,17 @@ public sealed class AuthController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var user = string.IsNullOrWhiteSpace(userId) ? null : await _userManager.FindByIdAsync(userId);
         if (user is null || !user.TwoFactorEnabled) return Unauthorized();
+        if (await _userManager.IsLockedOutAsync(user)) return Unauthorized();
 
         var validCode = await _userManager.VerifyTwoFactorTokenAsync(
             user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.AuthenticatorCode);
-        if (!validCode) return Unauthorized();
+        if (!validCode)
+        {
+            await _userManager.AccessFailedAsync(user);
+            return Unauthorized();
+        }
 
+        await _userManager.ResetAccessFailedCountAsync(user);
         var recoveryCodes = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
         return Ok(new { recoveryCodes });
     }
@@ -240,8 +248,7 @@ public sealed class AuthController : ControllerBase
         var user = await _userManager.FindByEmailAsync(request.Email.Trim());
         if (user is null || !user.EmailConfirmed) return Unauthorized();
 
-        var passwordResult = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
-        if (!passwordResult.Succeeded) return Unauthorized();
+        if (!await HasValidPasswordWithLockoutAsync(user, request.Password)) return Unauthorized();
 
         var globalRoles = await _userManager.GetRolesAsync(user);
         var isSuperAdmin = globalRoles.Contains("SuperAdmin", StringComparer.Ordinal);
@@ -268,8 +275,14 @@ public sealed class AuthController : ControllerBase
             var validRecoveryCode = !validAuthenticatorCode
                 && !string.IsNullOrWhiteSpace(request.RecoveryCode)
                 && (await _userManager.RedeemTwoFactorRecoveryCodeAsync(user, request.RecoveryCode)).Succeeded;
-            if (!validAuthenticatorCode && !validRecoveryCode) return Unauthorized();
+            if (!validAuthenticatorCode && !validRecoveryCode)
+            {
+                await _userManager.AccessFailedAsync(user);
+                return Unauthorized();
+            }
         }
+
+        await _userManager.ResetAccessFailedCountAsync(user);
 
         Guid? requestedInstitutionId = request.InstitutionId;
         if (!requestedInstitutionId.HasValue
@@ -533,9 +546,11 @@ public sealed class AuthController : ControllerBase
 
     private async Task<bool> HasValidPasswordWithLockoutAsync(IdentityUser user, string password)
     {
-        var result = await _signInManager.CheckPasswordSignInAsync(
-            user, password, lockoutOnFailure: true);
-        return result.Succeeded;
+        if (await _userManager.IsLockedOutAsync(user)) return false;
+        if (await _userManager.CheckPasswordAsync(user, password)) return true;
+
+        await _userManager.AccessFailedAsync(user);
+        return false;
     }
 
     private Task RevokeSuperAdminGrantsAsync(
