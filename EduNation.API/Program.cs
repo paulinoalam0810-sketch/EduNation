@@ -56,7 +56,7 @@ if (!string.IsNullOrWhiteSpace(dataProtectionCertificateThumbprint))
         throw new InvalidOperationException("The configured Data Protection certificate with a private key was not found.");
     dataProtectionBuilder.ProtectKeysWithCertificate(certificate);
 }
-else if (!builder.Environment.IsDevelopment())
+else if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
 {
     throw new InvalidOperationException(
         "Production requires DataProtection:CertificateThumbprint so the persistent key ring is encrypted at rest.");
@@ -69,9 +69,10 @@ if (string.IsNullOrWhiteSpace(databaseConnectionString))
 }
 
 var databaseConnection = new SqlConnectionStringBuilder(databaseConnectionString);
-if (databaseConnection.IntegratedSecurity
-    || !string.Equals(databaseConnection.UserID, "edunation_app", StringComparison.OrdinalIgnoreCase)
-    || string.IsNullOrWhiteSpace(databaseConnection.Password))
+if (!builder.Environment.IsEnvironment("Testing")
+    && (databaseConnection.IntegratedSecurity
+        || !string.Equals(databaseConnection.UserID, "edunation_app", StringComparison.OrdinalIgnoreCase)
+        || string.IsNullOrWhiteSpace(databaseConnection.Password)))
 {
     throw new InvalidOperationException(
         "EduNation must connect to SQL Server using the dedicated edunation_app principal and a secret-managed password.");

@@ -11,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
@@ -26,6 +25,8 @@ namespace EduNation.Application.Tests.Infrastructure
     public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         private readonly SqliteConnection _connection = new("Data Source=:memory:");
+        private readonly string _dataProtectionKeysPath = Path.Combine(
+            Path.GetTempPath(), "EduNation.Tests", Guid.NewGuid().ToString("N"));
 
         public CustomWebApplicationFactory()
         {
@@ -34,18 +35,14 @@ namespace EduNation.Application.Tests.Infrastructure
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.UseEnvironment("Testing");
             builder.ConfigureLogging(logging => logging.AddConsole());
-            builder.ConfigureAppConfiguration((_, configuration) =>
-            {
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Jwt:Key"] = "EduNationDevelopmentKey_ChangeMe_1234567890!",
-                    ["Jwt:Issuer"] = "EduNation",
-                    ["Jwt:Audience"] = "EduNation",
-                    ["App:PublicBaseUrl"] = "https://edunation.test",
-                    ["Security:SuperAdminBootstrapKey"] = "TestOnlySuperAdminBootstrapKey_1234567890"
-                });
-            });
+            builder.UseSetting("Jwt:Key", "EduNationDevelopmentKey_ChangeMe_1234567890!");
+            builder.UseSetting("Jwt:Issuer", "EduNation");
+            builder.UseSetting("Jwt:Audience", "EduNation");
+            builder.UseSetting("App:PublicBaseUrl", "https://edunation.test");
+            builder.UseSetting("DataProtection:KeysPath", _dataProtectionKeysPath);
+            builder.UseSetting("Security:SuperAdminBootstrapKey", "TestOnlySuperAdminBootstrapKey_1234567890");
 
             builder.ConfigureServices(services =>
             {
@@ -270,6 +267,8 @@ namespace EduNation.Application.Tests.Infrastructure
                 if (disposing)
                 {
                     _connection.Dispose();
+                    if (Directory.Exists(_dataProtectionKeysPath))
+                        Directory.Delete(_dataProtectionKeysPath, recursive: true);
                 }
             }
         }
