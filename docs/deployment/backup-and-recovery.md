@@ -65,14 +65,59 @@ Use the included script to restore a backup into a uniquely named temporary data
 
 The script does not overwrite the source database. It removes only the temporary validation database it created. Run this drill periodically and after changing the backup process.
 
+## Encrypted OneDrive offsite copy (local development safeguard)
+
+The offsite workflow stages encrypted backup sets in the signed-in user's OneDrive Personal sync folder. It never copies plaintext SQL backup files to OneDrive.
+
+### Encryption and files
+
+- Each backup is encrypted locally with a fresh random 256-bit AES key using CBC mode and PKCS#7 padding, authenticated with HMAC-SHA256 (encrypt-then-MAC).
+- The per-backup encryption and authentication keys are wrapped with the RSA public key of a certificate in the current Windows user's certificate store. Only that certificate's private key can unwrap them.
+- Each set contains an encrypted .bak.enc file, an RSA-wrapped .bak.enc.key file, and a .bak.enc.json manifest with non-secret hashes and the certificate thumbprint.
+- The script decrypts each newly encrypted backup locally and compares its SHA-256 with the source before staging it. It also hashes the copied encrypted file, wrapped key, and manifest before finalizing their names.
+- The OneDrive destination is %OneDrive%\EduNation-Backups. Only encrypted files and metadata are staged there. The newest 30 sets are retained in that sync folder.
+- The scheduled job is separate from the local SQL backup: daily at 02:50, after the 02:30 local backup. It runs as the current interactive Windows account and requires that account and OneDrive to be signed in.
+
+### Recovery key — required manual step
+
+The certificate private key must be recoverable if ALAM-PC is lost. Export it once to a password-protected PFX and keep that PFX offline, separately from OneDrive and the PC:
+
+~~~powershell
+.\scripts\database-backup\Export-EduNation-RecoveryKey.ps1 -CertificateThumbprint 'CERTIFICATE_THUMBPRINT'
+~~~
+
+Enter a strong unique PFX password locally and save it in a password manager. Copy C:\ProgramData\EduNation\Recovery\EduNation-Recovery-Key.pfx to an encrypted removable drive or other offline location. Never store the PFX or its password in the OneDrive backup folder. Without the PFX and its password, encrypted backups cannot be recovered on a replacement computer.
+
+### Install, run, and validate
+
+After the PFX has been exported and copied offline, install the daily offsite task:
+
+~~~powershell
+.\scripts\database-backup\Install-Offsite-BackupTask.ps1 -CertificateThumbprint 'CERTIFICATE_THUMBPRINT'
+~~~
+
+Run it manually for a first synchronization:
+
+~~~powershell
+.\scripts\database-backup\Protect-And-Sync-EduNation.ps1 -CertificateThumbprint 'CERTIFICATE_THUMBPRINT'
+~~~
+
+Check the log at C:\ProgramData\EduNation\Logs\offsite-backup.log and Task Scheduler task EduNation-Offsite-Backup. A failure is logged and triggers a Windows session notification. Validate the latest staged copy, decrypt it, and restore it to a temporary SQL database without touching EduNation:
+
+~~~powershell
+.\scripts\database-backup\Test-Offsite-Backup.ps1 -CertificateThumbprint 'CERTIFICATE_THUMBPRINT' -RestoreToTemporarySqlDatabase
+~~~
+
+Important: a matching local SHA-256 proves that files were copied intact into the OneDrive sync folder; it does not independently prove that Microsoft's cloud has finished uploading them. Confirm OneDrive reports “Up to date” and periodically verify that the files are visible in OneDrive on the web. The scheduler depends on an interactive signed-in Windows session, just like the local task.
+
 ## Production requirements and current limitations
 
 The local workflow is a Development safeguard, not a production disaster-recovery solution:
 
 - The local database uses the SIMPLE recovery model. These full backups do not provide point-in-time recovery between daily backups.
 - The PC currently has only the C: volume. A backup stored on the same physical disk does not protect against disk failure, theft, ransomware, or loss of the machine.
-- No offsite/cloud copy or independent backup administrator is configured yet.
-- Backup files are not encrypted by this workflow. Production backups must be encrypted and stored separately from the database host, with access controls and a tested key-recovery process.
+- An encrypted OneDrive Personal copy is configured for this development PC, but cloud upload completion has not been independently verified by this script. There is no independent backup administrator or second cloud/provider copy.
+- The local `.bak` files remain unencrypted on C:. Only the OneDrive-staged copies are encrypted. Production must also protect local backup storage, use a dedicated service identity, enforce access controls, and test key recovery from offline media.
 - The local scheduled task runs under the interactive developer account. Production must use a dedicated least-privilege service identity and a scheduler that runs independently of an interactive desktop session.
 - For production point-in-time recovery, choose an appropriate recovery model and implement verified transaction-log backups in addition to full and differential backups. SQL Server Express does not include SQL Server Agent, so use an external scheduler or a SQL Server edition/service that supports the required job management.
 
