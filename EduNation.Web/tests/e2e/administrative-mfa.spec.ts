@@ -100,6 +100,8 @@ async function verifyInstitutionMemberAdministration(page: Page) {
   await page.getByRole('link', { name: 'Miembros y accesos' }).click()
   await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toBeVisible()
+  await expect(page.getByLabel('Nuevo Owner')).toBeVisible()
 
   const studentEmail = 'student@edunation.test'
   const studentRow = page.getByRole('row', { name: new RegExp(studentEmail, 'i') })
