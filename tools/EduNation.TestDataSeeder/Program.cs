@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 const string userSecretsId = "64625717-6c05-4845-805d-51f6c27358ba";
-const string testPassword = "EduNationTest2026!";
 const string institutionACode = "TEST-EDU-A";
 const string institutionBCode = "TEST-EDU-B";
 
@@ -75,6 +74,15 @@ if (!apply)
     Console.WriteLine("DRY RUN ONLY. No database changes were made. Re-run with --apply to create this data.");
     return;
 }
+
+var testPassword = Environment.GetEnvironmentVariable("EDUNATION_TEST_PASSWORD");
+if (string.IsNullOrWhiteSpace(testPassword)
+    || testPassword.Length < 12
+    || !testPassword.Any(char.IsUpper)
+    || !testPassword.Any(char.IsLower)
+    || !testPassword.Any(char.IsDigit)
+    || !testPassword.Any(character => !char.IsLetterOrDigit(character)))
+    throw new InvalidOperationException("Set EDUNATION_TEST_PASSWORD to a temporary password of at least 12 characters with uppercase, lowercase, a digit and a symbol.");
 
 var userIds = new Dictionary<string, string>(StringComparer.Ordinal);
 await using (var globalProvider = CreateProvider(connectionString, null))

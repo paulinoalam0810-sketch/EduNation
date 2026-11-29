@@ -22,15 +22,16 @@ $env:ASPNETCORE_ENVIRONMENT = 'Development'
 dotnet run --project tools\EduNation.TestDataSeeder\EduNation.TestDataSeeder.csproj
 ```
 
-The command above is a dry run. To create the records:
+The command above is a dry run. To create the records, provide a temporary password in the current PowerShell session:
 
 ```powershell
+$env:EDUNATION_TEST_PASSWORD = Read-Host 'Temporary test password'
 dotnet run --project tools\EduNation.TestDataSeeder\EduNation.TestDataSeeder.csproj -- --apply
 ```
 
 ## Demo accounts
 
-All accounts use the same local-only password: `EduNationTest2026!`
+All accounts use the temporary password supplied through the `EDUNATION_TEST_PASSWORD` environment variable. The seeder never stores that password in the repository or API configuration.
 
 | Email | Role | Institution access |
 |---|---|---|
