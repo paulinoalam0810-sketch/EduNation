@@ -11,7 +11,7 @@ namespace EduNation.Domain.Entities
         public string? PhoneNumber { get; private set; }
         public DateTimeOffset CreatedAt { get; private set; }
         public bool IsActive { get; private set; }
-        public Guid? InstitutionId { get; private set; }
+        public Guid InstitutionId { get; private set; }
 
         private Teacher()
         {
@@ -61,12 +61,16 @@ namespace EduNation.Domain.Entities
         {
             if (string.IsNullOrWhiteSpace(firstName))
                 throw new ArgumentException("First name cannot be empty.", nameof(firstName));
+            if (firstName.Trim().Length > 100)
+                throw new ArgumentException("First name cannot exceed 100 characters.", nameof(firstName));
         }
 
         private static void ValidateLastName(string lastName)
         {
             if (string.IsNullOrWhiteSpace(lastName))
                 throw new ArgumentException("Last name cannot be empty.", nameof(lastName));
+            if (lastName.Trim().Length > 100)
+                throw new ArgumentException("Last name cannot exceed 100 characters.", nameof(lastName));
         }
 
         private static void ValidateEmail(string email)
@@ -74,6 +78,8 @@ namespace EduNation.Domain.Entities
             var trimmed = email?.Trim();
             if (string.IsNullOrWhiteSpace(trimmed))
                 throw new ArgumentException("Email cannot be empty.", nameof(email));
+            if (trimmed.Length > 254)
+                throw new ArgumentException("Email cannot exceed 254 characters.", nameof(email));
 
             var emailPattern = @"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$";
             if (!Regex.IsMatch(trimmed, emailPattern))

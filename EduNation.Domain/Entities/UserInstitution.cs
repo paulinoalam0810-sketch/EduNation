@@ -1,31 +1,54 @@
-namespace EduNation.Domain.Entities
+namespace EduNation.Domain.Entities;
+
+public class UserInstitution
 {
-    public class UserInstitution
+    public string UserId { get; private set; } = string.Empty;
+    public Guid InstitutionId { get; private set; }
+    // Legacy single-role field retained during the role migration.
+    public string Role { get; private set; } = "Student";
+    public MembershipStatus Status { get; private set; } = MembershipStatus.Active;
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? SuspendedAt { get; private set; }
+    public DateTimeOffset? RevokedAt { get; private set; }
+
+    public UserInstitution(string userId, Guid institutionId, string role = "Student")
     {
-        public string UserId { get; private set; } = string.Empty;
-        public Guid InstitutionId { get; private set; }
-        public string Role { get; private set; } = "Student";
-        public DateTimeOffset CreatedAt { get; private set; }
+        if (string.IsNullOrWhiteSpace(userId)) throw new ArgumentException("User id cannot be empty.", nameof(userId));
+        if (institutionId == Guid.Empty) throw new ArgumentException("Institution id cannot be empty.", nameof(institutionId));
+        if (string.IsNullOrWhiteSpace(role)) throw new ArgumentException("Role cannot be empty.", nameof(role));
+        UserId = userId;
+        InstitutionId = institutionId;
+        Role = role.Trim();
+        Status = MembershipStatus.Active;
+        CreatedAt = DateTimeOffset.UtcNow;
+    }
 
-        public UserInstitution(string userId, Guid institutionId, string role = "Student")
-        {
-            if (string.IsNullOrWhiteSpace(userId))
-                throw new ArgumentException("User id cannot be empty.", nameof(userId));
+    private UserInstitution() { }
 
-            if (institutionId == Guid.Empty)
-                throw new ArgumentException("Institution id cannot be empty.", nameof(institutionId));
+    public void Suspend(DateTimeOffset now)
+    {
+        if (Status != MembershipStatus.Active) throw new InvalidOperationException("Only active memberships can be suspended.");
+        Status = MembershipStatus.Suspended;
+        SuspendedAt = now;
+    }
 
-            if (string.IsNullOrWhiteSpace(role))
-                throw new ArgumentException("Role cannot be empty.", nameof(role));
+    public void Reactivate()
+    {
+        if (Status != MembershipStatus.Suspended) throw new InvalidOperationException("Only suspended memberships can be reactivated.");
+        Status = MembershipStatus.Active;
+        SuspendedAt = null;
+    }
 
-            UserId = userId;
-            InstitutionId = institutionId;
-            Role = role.Trim();
-            CreatedAt = DateTimeOffset.UtcNow;
-        }
+    public void Revoke(DateTimeOffset now)
+    {
+        if (Status == MembershipStatus.Revoked) return;
+        Status = MembershipStatus.Revoked;
+        RevokedAt = now;
+    }
 
-        private UserInstitution()
-        {
-        }
+    public void ChangeLegacyRole(string role)
+    {
+        if (string.IsNullOrWhiteSpace(role)) throw new ArgumentException("Role cannot be empty.", nameof(role));
+        Role = role.Trim();
     }
 }

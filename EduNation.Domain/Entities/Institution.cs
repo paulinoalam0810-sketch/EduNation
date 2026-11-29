@@ -8,15 +8,22 @@ namespace EduNation.Domain.Entities
         public DateTimeOffset CreatedAt { get; private set; }
         public bool IsActive { get; private set; }
 
-        public Institution(string name, string code)
+        public Institution(string name, string code) : this(Guid.NewGuid(), name, code)
         {
+        }
+
+        public Institution(Guid id, string name, string code)
+        {
+            if (id == Guid.Empty)
+                throw new ArgumentException("Institution id cannot be empty.", nameof(id));
+
             if (string.IsNullOrWhiteSpace(name))
                 throw new ArgumentException("Institution name cannot be empty.", nameof(name));
 
             if (string.IsNullOrWhiteSpace(code))
                 throw new ArgumentException("Institution code cannot be empty.", nameof(code));
 
-            Id = Guid.NewGuid();
+            Id = id;
             Name = name.Trim();
             Code = code.Trim().ToUpperInvariant();
             CreatedAt = DateTimeOffset.UtcNow;

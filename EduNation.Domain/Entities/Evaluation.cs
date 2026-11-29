@@ -11,7 +11,9 @@ namespace EduNation.Domain.Entities
         public DateOnly EvaluationDate { get; private set; }
         public DateTimeOffset CreatedAt { get; private set; }
         public bool IsActive { get; private set; }
-        public Guid? InstitutionId { get; private set; }
+        public bool IsPublished { get; private set; }
+        public DateTimeOffset? PublishedAt { get; private set; }
+        public Guid InstitutionId { get; private set; }
 
         public Evaluation(Guid courseSectionId, string name, string? description, decimal maxScore, decimal weight, DateOnly evaluationDate)
         {
@@ -48,6 +50,14 @@ namespace EduNation.Domain.Entities
             MaxScore = maxScore;
             Weight = weight;
             EvaluationDate = evaluationDate;
+        }
+
+        public void Publish()
+        {
+            if (!IsActive) throw new InvalidOperationException("Inactive evaluations cannot be published.");
+            if (IsPublished) throw new InvalidOperationException("Evaluation is already published.");
+            IsPublished = true;
+            PublishedAt = DateTimeOffset.UtcNow;
         }
 
         public void Deactivate()
