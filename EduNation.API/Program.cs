@@ -38,25 +38,36 @@ var builder = WebApplication.CreateBuilder(args);
 var isProduction = builder.Environment.IsProduction();
 var isTesting = builder.Environment.IsEnvironment("Testing");
 
-var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
-if (isProduction && string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+var configuredDataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (isProduction && string.IsNullOrWhiteSpace(configuredDataProtectionKeysPath))
 {
     throw new InvalidOperationException(
         "Production requires an explicit persistent DataProtection:KeysPath outside the application directory.");
 }
-if (string.IsNullOrWhiteSpace(dataProtectionKeysPath))
-    dataProtectionKeysPath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "DataProtection-Keys");
+if (isProduction && !Path.IsPathRooted(configuredDataProtectionKeysPath!))
+{
+    throw new InvalidOperationException(
+        "Production DataProtection:KeysPath must be an absolute path outside the application directory.");
+}
+
+var dataProtectionKeysPath = string.IsNullOrWhiteSpace(configuredDataProtectionKeysPath)
+    ? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "EduNation",
+        "DataProtection-Keys")
+    : configuredDataProtectionKeysPath;
 
 dataProtectionKeysPath = Path.GetFullPath(dataProtectionKeysPath);
 if (isProduction)
 {
-    var contentRoot = Path.GetFullPath(builder.Environment.ContentRootPath)
-        .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    if (!Path.IsPathRooted(dataProtectionKeysPath)
+    var contentRootPath = Path.GetFullPath(builder.Environment.ContentRootPath)
+        .TrimEnd(Path.DirectorySeparatorChar);
+    var contentRoot = contentRootPath + Path.DirectorySeparatorChar;
+    if (string.Equals(dataProtectionKeysPath, contentRootPath, StringComparison.OrdinalIgnoreCase)
         || dataProtectionKeysPath.StartsWith(contentRoot, StringComparison.OrdinalIgnoreCase))
     {
         throw new InvalidOperationException(
-            "Production DataProtection:KeysPath must be an absolute path outside the application directory.");
+            "Production DataProtection:KeysPath must be outside the application directory.");
     }
 }
 Directory.CreateDirectory(dataProtectionKeysPath);
@@ -69,13 +80,50 @@ if (!string.IsNullOrWhiteSpace(dataProtectionCertificateThumbprint))
 {
     using var certificateStore = new X509Store(StoreName.My, StoreLocation.CurrentUser);
     certificateStore.Open(OpenFlags.ReadOnly);
-    var certificate = certificateStore.Certificates
-        .Find(X509FindType.FindByThumbprint, dataProtectionCertificateThumbprint.Replace(" ", string.Empty), validOnly: false)
-        .OfType<X509Certificate2>()
-        .FirstOrDefault(item => item.HasPrivateKey);
-    if (certificate is null)
-        throw new InvalidOperationException("The configured Data Protection certificate with a private key was not found.");
-    dataProtectionBuilder.ProtectKeysWithCertificate(certificate);
+
+    X509Certificate2? FindCertificate(string thumbprint) =>
+        certificateStore.Certificates
+            .Find(
+                X509FindType.FindByThumbprint,
+                thumbprint.Replace(" ", string.Empty),
+                validOnly: false)
+            .OfType<X509Certificate2>()
+            .FirstOrDefault(item => item.HasPrivateKey);
+
+    var activeCertificate = FindCertificate(dataProtectionCertificateThumbprint);
+    if (activeCertificate is null
+        || activeCertificate.NotBefore > DateTime.Now
+        || activeCertificate.NotAfter <= DateTime.Now)
+    {
+        throw new InvalidOperationException(
+            "The active Data Protection certificate must exist, have an accessible private key, and be currently valid.");
+    }
+
+    dataProtectionBuilder.ProtectKeysWithCertificate(activeCertificate);
+
+    var decryptionThumbprints = builder.Configuration
+        .GetSection("DataProtection:DecryptionCertificateThumbprints")
+        .Get<string[]>() ?? [];
+    var decryptionCertificates = new List<X509Certificate2> { activeCertificate };
+    foreach (var thumbprint in decryptionThumbprints
+        .Where(value => !string.IsNullOrWhiteSpace(value))
+        .Distinct(StringComparer.OrdinalIgnoreCase))
+    {
+        var previousCertificate = FindCertificate(thumbprint);
+        if (previousCertificate is null)
+        {
+            throw new InvalidOperationException(
+                "A configured Data Protection decryption certificate with an accessible private key was not found.");
+        }
+
+        if (decryptionCertificates.All(item =>
+            !string.Equals(item.Thumbprint, previousCertificate.Thumbprint, StringComparison.OrdinalIgnoreCase)))
+        {
+            decryptionCertificates.Add(previousCertificate);
+        }
+    }
+
+    dataProtectionBuilder.UnprotectKeysWithAnyCertificate(decryptionCertificates.ToArray());
 }
 else if (!builder.Environment.IsDevelopment() && !isTesting)
 {
