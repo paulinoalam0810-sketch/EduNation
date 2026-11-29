@@ -40,6 +40,7 @@ namespace EduNation.Application.Tests.Infrastructure
         {
             builder.UseEnvironment("Testing");
             builder.ConfigureLogging(logging => logging.AddConsole());
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "Server=localhost;Database=EduNation.Tests;User Id=edunation_app;Password=TestOnlyPassword123!;TrustServerCertificate=True");
             builder.UseSetting("Jwt:Key", "EduNationDevelopmentKey_ChangeMe_1234567890!");
             builder.UseSetting("Jwt:Issuer", "EduNation");
             builder.UseSetting("Jwt:Audience", "EduNation");

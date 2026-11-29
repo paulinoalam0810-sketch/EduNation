@@ -35,9 +35,30 @@ using EduNation.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var isProduction = builder.Environment.IsProduction();
+var isTesting = builder.Environment.IsEnvironment("Testing");
+
 var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (isProduction && string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    throw new InvalidOperationException(
+        "Production requires an explicit persistent DataProtection:KeysPath outside the application directory.");
+}
 if (string.IsNullOrWhiteSpace(dataProtectionKeysPath))
     dataProtectionKeysPath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "DataProtection-Keys");
+
+dataProtectionKeysPath = Path.GetFullPath(dataProtectionKeysPath);
+if (isProduction)
+{
+    var contentRoot = Path.GetFullPath(builder.Environment.ContentRootPath)
+        .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+    if (!Path.IsPathRooted(dataProtectionKeysPath)
+        || dataProtectionKeysPath.StartsWith(contentRoot, StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "Production DataProtection:KeysPath must be an absolute path outside the application directory.");
+    }
+}
 Directory.CreateDirectory(dataProtectionKeysPath);
 var dataProtectionBuilder = builder.Services.AddDataProtection()
     .SetApplicationName("EduNation")
@@ -56,7 +77,7 @@ if (!string.IsNullOrWhiteSpace(dataProtectionCertificateThumbprint))
         throw new InvalidOperationException("The configured Data Protection certificate with a private key was not found.");
     dataProtectionBuilder.ProtectKeysWithCertificate(certificate);
 }
-else if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+else if (!builder.Environment.IsDevelopment() && !isTesting)
 {
     throw new InvalidOperationException(
         "Production requires DataProtection:CertificateThumbprint so the persistent key ring is encrypted at rest.");
@@ -69,7 +90,7 @@ if (string.IsNullOrWhiteSpace(databaseConnectionString))
 }
 
 var databaseConnection = new SqlConnectionStringBuilder(databaseConnectionString);
-if (!builder.Environment.IsEnvironment("Testing")
+if (!isTesting
     && (databaseConnection.IntegratedSecurity
         || !string.Equals(databaseConnection.UserID, "edunation_app", StringComparison.OrdinalIgnoreCase)
         || string.IsNullOrWhiteSpace(databaseConnection.Password)))
@@ -78,12 +99,29 @@ if (!builder.Environment.IsEnvironment("Testing")
         "EduNation must connect to SQL Server using the dedicated edunation_app principal and a secret-managed password.");
 }
 
-if (!builder.Environment.IsDevelopment()
-    && !builder.Environment.IsEnvironment("Testing")
-    && databaseConnection.TrustServerCertificate)
+if (isProduction && (!databaseConnection.Encrypt || databaseConnection.TrustServerCertificate))
 {
     throw new InvalidOperationException(
-        "Production must validate the SQL Server TLS certificate. Set TrustServerCertificate=False and configure a trusted server certificate.");
+        "Production SQL Server connections must use Encrypt=True and TrustServerCertificate=False with a trusted server certificate.");
+}
+
+if (isProduction)
+{
+    var allowedHosts = builder.Configuration["AllowedHosts"];
+    var publicBaseUrl = builder.Configuration["App:PublicBaseUrl"];
+
+    if (string.IsNullOrWhiteSpace(allowedHosts)
+        || allowedHosts.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Any(host => host == "*"))
+    {
+        throw new InvalidOperationException("Production requires an explicit AllowedHosts allowlist without a wildcard entry.");
+    }
+
+    if (!Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var publicUri)
+        || publicUri.Scheme != Uri.UriSchemeHttps)
+    {
+        throw new InvalidOperationException("Production requires an HTTPS App:PublicBaseUrl.");
+    }
 }
 
 // Add services to the container.
@@ -124,8 +162,16 @@ if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
 {
     throw new InvalidOperationException("JWT signing key must contain at least 256 bits.");
 }
-var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "EduNation";
-var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "EduNation";
+var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+var jwtAudience = builder.Configuration["Jwt:Audience"];
+if (isProduction && (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience)))
+{
+    throw new InvalidOperationException(
+        "Production requires explicit Jwt:Issuer and Jwt:Audience values.");
+}
+
+jwtIssuer ??= "EduNation";
+jwtAudience ??= "EduNation";
 
 builder.Services.AddAuthentication(options =>
 {
@@ -223,7 +269,27 @@ builder.Services.AddScoped<IInstitutionInvitationManagementService, InstitutionI
 builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<IDataProtectionProvider>()
     .CreateProtector(EmailOutboxProcessor.DataProtectionPurpose));
-if (!builder.Environment.IsEnvironment("Testing"))
+
+var emailDeliveryEnabled = builder.Configuration.GetValue<bool>("Email:Smtp:Enabled");
+if (isProduction && emailDeliveryEnabled)
+{
+    var smtpHost = builder.Configuration["Email:Smtp:Host"];
+    var smtpFrom = builder.Configuration["Email:Smtp:From"];
+    var smtpUsername = builder.Configuration["Email:Smtp:Username"];
+    var smtpPassword = builder.Configuration["Email:Smtp:Password"];
+    var smtpSsl = builder.Configuration.GetValue<bool?>("Email:Smtp:EnableSsl");
+
+    if (string.IsNullOrWhiteSpace(smtpHost)
+        || string.IsNullOrWhiteSpace(smtpFrom)
+        || (string.IsNullOrWhiteSpace(smtpUsername) != string.IsNullOrWhiteSpace(smtpPassword))
+        || smtpSsl != true)
+    {
+        throw new InvalidOperationException(
+            "Enabled production email requires SMTP host, sender, paired credentials when used, and TLS enabled.");
+    }
+}
+
+if (emailDeliveryEnabled && !isTesting)
     builder.Services.AddHostedService<EmailOutboxBackgroundService>();
 builder.Services.AddScoped<GetSuperAdminAuditLogsUseCase>();
 builder.Services.AddScoped<RevokeSuperAdminAccessGrantUseCase>();

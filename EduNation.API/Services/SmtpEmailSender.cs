@@ -18,6 +18,12 @@ public sealed class SmtpEmailSender : EduNation.Application.Abstractions.Persist
     public async Task<bool> SendAsync(
         string recipient, string subject, string htmlBody, CancellationToken cancellationToken)
     {
+        if (!_configuration.GetValue<bool>("Email:Smtp:Enabled"))
+        {
+            _logger.LogDebug("Email delivery is disabled. Email was not sent.");
+            return false;
+        }
+
         var host = _configuration["Email:Smtp:Host"];
         var from = _configuration["Email:Smtp:From"];
         if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(from))

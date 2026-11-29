@@ -123,16 +123,18 @@ El endpoint de bootstrap queda cerrado después de crear el primer SuperAdmin.
 
 ### Correo electrónico
 
-Para habilitar confirmación de correo, recuperación de contraseña e invitaciones por email, configura estos valores en User Secrets o variables de entorno:
+La entrega de correo está desactivada por defecto, incluso si hay credenciales SMTP configuradas. Para habilitarla intencionalmente, establece `Email:Smtp:Enabled=true` y configura estos valores en User Secrets o variables de entorno:
 
 - `App:PublicBaseUrl`
 - `Email:Smtp:Host`
 - `Email:Smtp:Port`
 - `Email:Smtp:From`
-- `Email:Smtp:Username`
-- `Email:Smtp:Password`
+- `Email:Smtp:EnableSsl=true`
+- `Email:Smtp:Username` y `Email:Smtp:Password` (juntos cuando el proveedor requiera autenticación)
 
-El puerto predeterminado es 587 y TLS está habilitado por defecto. La contraseña SMTP nunca debe guardarse en `appsettings.json`. Si el correo no está configurado, el Outbox conserva los mensajes pendientes para reintentar la entrega cuando SMTP vuelva a estar disponible. La API nunca devuelve el token de invitación; configura SMTP antes de habilitar invitaciones en un entorno real.
+El puerto predeterminado es 587 y TLS debe permanecer habilitado. La contraseña SMTP nunca debe guardarse en `appsettings.json`. Cuando la entrega está desactivada, el trabajador no se inicia y el remitente rechaza cualquier intento de envío; el Outbox conserva los mensajes pendientes. La API nunca devuelve el token de invitación.
+
+La configuración de producción y sus variables obligatorias están documentadas en [docs/deployment/production-configuration.md](docs/deployment/production-configuration.md).
 
 ## Flujo de autenticación multiinstitución
 
