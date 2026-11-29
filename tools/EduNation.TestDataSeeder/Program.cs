@@ -14,11 +14,13 @@ const string institutionACode = "TEST-EDU-A";
 const string institutionBCode = "TEST-EDU-B";
 
 var apply = args.Contains("--apply", StringComparer.OrdinalIgnoreCase);
-if (args.Any(argument => argument is not "--apply" and not "--help"))
-    throw new ArgumentException("Supported arguments: --help and --apply.");
+var resetDemoMfa = args.Contains("--reset-demo-mfa", StringComparer.OrdinalIgnoreCase);
+if (args.Any(argument => argument is not "--apply" and not "--reset-demo-mfa" and not "--help")
+    || (apply && resetDemoMfa))
+    throw new ArgumentException("Supported arguments: --help, --apply, or --reset-demo-mfa.");
 if (args.Contains("--help", StringComparer.OrdinalIgnoreCase))
 {
-    Console.WriteLine("EduNation local test data seeder\nDefault: dry run. Use --apply to create local test data.\nRequires ASPNETCORE_ENVIRONMENT=Development and the EduNation API user secret.");
+    Console.WriteLine("EduNation local test data seeder\nDefault: dry run. Use --apply to create local test data, or --reset-demo-mfa to reset MFA for the three local administrative demo accounts.\nRequires ASPNETCORE_ENVIRONMENT=Development and the EduNation API user secret.");
     return;
 }
 
@@ -50,6 +52,35 @@ var localCatalogConnectionString = new SqlConnectionStringBuilder
     TrustServerCertificate = true,
     ApplicationName = "EduNation Test Seeder - Global Catalog Item Only"
 }.ConnectionString;
+
+if (resetDemoMfa)
+{
+    await using var resetProvider = CreateProvider(localCatalogConnectionString, null);
+    await using var resetScope = resetProvider.CreateAsyncScope();
+    var userManager = resetScope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+    var administrativeDemoEmails = new[]
+    {
+        "owner@edunation.test",
+        "coordinator@edunation.test",
+        "superadmin@edunation.test"
+    };
+
+    foreach (var email in administrativeDemoEmails)
+    {
+        var user = await userManager.FindByEmailAsync(email)
+            ?? throw new InvalidOperationException($"Required local demo account was not found: {email}");
+        var result = await userManager.SetTwoFactorEnabledAsync(user, false);
+        if (!result.Succeeded)
+            throw new InvalidOperationException($"Could not reset MFA for {email}: {string.Join(", ", result.Errors.Select(error => error.Code))}");
+        var keyResult = await userManager.ResetAuthenticatorKeyAsync(user);
+        if (!keyResult.Succeeded)
+            throw new InvalidOperationException($"Could not rotate the authenticator key for {email}: {string.Join(", ", keyResult.Errors.Select(error => error.Code))}");
+    }
+
+    Console.WriteLine("MFA reset completed for owner@edunation.test, coordinator@edunation.test and superadmin@edunation.test.");
+    Console.WriteLine("Only the three exact local .test demo accounts were changed; no migrations, memberships or other users were modified.");
+    return;
+}
 
 var institutionAId = Guid.Parse("d1000000-0000-4000-8000-000000000001");
 var institutionBId = Guid.Parse("d1000000-0000-4000-8000-000000000002");

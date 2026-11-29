@@ -29,6 +29,23 @@ $env:EDUNATION_TEST_PASSWORD = Read-Host 'Temporary test password'
 dotnet run --project tools\EduNation.TestDataSeeder\EduNation.TestDataSeeder.csproj -- --apply
 ```
 
+## Repeatable administrative MFA E2E tests
+
+From `EduNation.Web`, run:
+
+```powershell
+npm run test:e2e:admin
+```
+
+This command resets MFA only for the three exact local demo accounts (`owner@edunation.test`, `coordinator@edunation.test`, and `superadmin@edunation.test`), runs their real Brave MFA onboarding/login flows, and resets those accounts again afterward. The reset operation is restricted to Development and this computer's local `EduNation` SQL Server Express database. It does not change memberships, roles, passwords, or other accounts. The API rate limiter remains enabled.
+
+You can also invoke the guarded reset directly from the repository root:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+dotnet run --project tools\EduNation.TestDataSeeder\EduNation.TestDataSeeder.csproj -- --reset-demo-mfa
+```
+
 ## Demo accounts
 
 All accounts use the temporary password supplied through the `EDUNATION_TEST_PASSWORD` environment variable. The seeder never stores that password in the repository or API configuration.
