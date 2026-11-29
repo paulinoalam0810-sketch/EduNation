@@ -107,13 +107,8 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
         var actingMembership = await _db.UserInstitutions.SingleOrDefaultAsync(
             item => item.InstitutionId == institutionId && item.UserId == actingUserId,
             cancellationToken);
-        var targetMembership = await _db.UserInstitutions.SingleOrDefaultAsync(
-            item => item.InstitutionId == institutionId && item.UserId == targetUserId,
-            cancellationToken);
-
-        if (actingMembership?.Status != MembershipStatus.Active
-            || targetMembership?.Status != MembershipStatus.Active)
-            return MemberManagementStatus.InvalidOwnershipTransfer;
+        if (actingMembership?.Status != MembershipStatus.Active)
+            return MemberManagementStatus.NotOwner;
 
         var ownerRole = await _db.InstitutionRoles.SingleOrDefaultAsync(
             role => role.InstitutionId == institutionId && role.NormalizedName == "OWNER" && role.IsActive,
@@ -126,6 +121,12 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
             cancellationToken);
         if (actingOwnerAssignment is null) return MemberManagementStatus.NotOwner;
         if (string.IsNullOrWhiteSpace(targetUserId) || actingUserId == targetUserId)
+            return MemberManagementStatus.InvalidOwnershipTransfer;
+
+        var targetMembership = await _db.UserInstitutions.SingleOrDefaultAsync(
+            item => item.InstitutionId == institutionId && item.UserId == targetUserId,
+            cancellationToken);
+        if (targetMembership?.Status != MembershipStatus.Active)
             return MemberManagementStatus.InvalidOwnershipTransfer;
 
         var targetOwnerAssignment = await _db.UserInstitutionRoles.AnyAsync(
