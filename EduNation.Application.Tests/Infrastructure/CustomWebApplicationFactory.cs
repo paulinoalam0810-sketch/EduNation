@@ -24,12 +24,15 @@ namespace EduNation.Application.Tests.Infrastructure
 {
     public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
-        private readonly SqliteConnection _connection = new("Data Source=:memory:");
         private readonly string _dataProtectionKeysPath = Path.Combine(
             Path.GetTempPath(), "EduNation.Tests", Guid.NewGuid().ToString("N"));
+        private readonly string _connectionString;
+        private readonly SqliteConnection _connection;
 
         public CustomWebApplicationFactory()
         {
+            _connectionString = $"Data Source=EduNation.Tests.{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+            _connection = new SqliteConnection(_connectionString);
             _connection.Open();
         }
 
@@ -53,7 +56,7 @@ namespace EduNation.Application.Tests.Infrastructure
                 services.RemoveAll<ApplicationDbContext>();
                 services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
 
-                services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(_connection));
+                services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(_connectionString));
                 services.RemoveAll<ITenantContext>();
                 services.RemoveAll<IWritableTenantContext>();
                 services.AddScoped<DefaultTenantContext>(provider =>
