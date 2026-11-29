@@ -42,6 +42,20 @@ public sealed class ApiAuthenticationPolicyTests : IClassFixture<CustomWebApplic
     }
 
     [Fact]
+    public async Task ApiResponses_ShouldIncludeSecurityHeaders()
+    {
+        using var response = await _client.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal(
+            "camera=(), geolocation=(), microphone=()",
+            response.Headers.GetValues("Permissions-Policy").Single());
+    }
+
+    [Fact]
     public async Task Logout_ShouldRequireSameSiteWebClientHeader()
     {
         using var content = new StringContent("{}", Encoding.UTF8, "application/json");
