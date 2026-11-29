@@ -9,6 +9,7 @@ import {
   getInstitutionMembers,
   getInstitutionRoles,
   replaceInstitutionMemberRoles,
+  transferInstitutionOwnership,
   revokeInstitutionInvitation,
   type InstitutionMember,
 } from './institution-members-api'
@@ -42,6 +43,7 @@ export function InstitutionMembersPage() {
   const [invitationRoleId, setInvitationRoleId] = useState('')
   const [selectedMember, setSelectedMember] = useState<InstitutionMember | null>(null)
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([])
+  const [ownershipTargetId, setOwnershipTargetId] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
   const membersQuery = useQuery({
@@ -117,6 +119,15 @@ export function InstitutionMembersPage() {
     },
   })
 
+  const ownershipTransferMutation = useMutation({
+    mutationFn: () => transferInstitutionOwnership(institutionId, ownershipTargetId),
+    onSuccess: async () => {
+      setOwnershipTargetId('')
+      setSuccessMessage('La propiedad fue transferida. Tu rol anterior de Owner fue retirado y tu sesión quedó invalidada; vuelve a iniciar sesión.')
+      await refresh()
+    },
+  })
+
   const revokeInvitationMutation = useMutation({
     mutationFn: (invitationId: string) => revokeInstitutionInvitation(institutionId, invitationId),
     onSuccess: async () => {
@@ -126,6 +137,7 @@ export function InstitutionMembersPage() {
   })
 
   const activeCount = membersQuery.data?.filter(member => member.status === 'Active').length ?? 0
+  const activeOwnerCount = membersQuery.data?.filter(member => member.status === 'Active' && member.roles.includes('Owner')).length ?? 0
   const pendingCount = invitationsQuery.data?.filter(invitation => invitation.status === 'Pending').length ?? 0
 
   function confirmMemberAction(member: InstitutionMember, action: 'suspend' | 'reactivate' | 'revoke') {
@@ -156,6 +168,32 @@ export function InstitutionMembersPage() {
       </section>
 
       {successMessage && <div className="institution-success" role="status"><Check size={16} />{successMessage}<button aria-label="Cerrar aviso" onClick={() => setSuccessMessage('')}><X size={15} /></button></div>}
+
+      {user?.institutionRole === 'Owner' && (
+        <section className="students-form-panel">
+          <div className="students-form-heading">
+            <div><h2>Transferir propiedad</h2><p>El nuevo Owner recibirá el cargo y tú dejarás de ser Owner. Si no conservas otro rol, pasarás a Admin.</p></div>
+            <ShieldCheck size={19} color="#4b9b8c" />
+          </div>
+          <form className="students-form institution-invite-form" onSubmit={event => {
+            event.preventDefault()
+            const target = membersQuery.data?.find(member => member.userId === ownershipTargetId)
+            if (!target || !window.confirm(`¿Transferir la propiedad de la institución a ${target.email}? Tu rol Owner será retirado y se cerrarán tus sesiones.`)) return
+            ownershipTransferMutation.mutate()
+          }}>
+            <label>Nuevo Owner
+              <select required value={ownershipTargetId} onChange={event => setOwnershipTargetId(event.target.value)}>
+                <option value="">Selecciona un miembro activo</option>
+                {(membersQuery.data ?? []).filter(member => member.status === 'Active' && member.userId !== user?.id).map(member =>
+                  <option key={member.userId} value={member.userId}>{member.email} · {member.roles.join(', ')}</option>,
+                )}
+              </select>
+            </label>
+            {ownershipTransferMutation.isError && <p className="students-error" role="alert">{ownershipTransferMutation.error.message}</p>}
+            <div className="students-form-actions"><button className="primary-button" type="submit" disabled={ownershipTransferMutation.isPending || !ownershipTargetId}>{ownershipTransferMutation.isPending ? 'Transfiriendo…' : 'Transferir propiedad'}</button></div>
+          </form>
+        </section>
+      )}
 
       <section className="institution-member-stats">
         <article><span>Miembros registrados</span><strong>{membersQuery.data?.length ?? '—'}</strong></article>
@@ -259,6 +297,7 @@ export function InstitutionMembersPage() {
                 : <div className="institution-role-options">{rolesQuery.data?.map(role => {
                   const isSelected = selectedRoleIds.includes(role.id)
                   const isProtectedOwner = role.name === 'Owner' && !isSuperAdmin
+                    && (selectedMember.userId !== user?.id || activeOwnerCount <= 1)
                   return <label key={role.id} className="institution-role-option">
                     <input type="checkbox" checked={isSelected} disabled={isProtectedOwner} onChange={event => setSelectedRoleIds(current =>
                       event.target.checked ? [...current, role.id] : current.filter(id => id !== role.id),

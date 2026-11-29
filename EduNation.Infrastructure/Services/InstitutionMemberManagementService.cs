@@ -98,6 +98,81 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
         return MemberManagementStatus.Success;
     }
 
+    public async Task<MemberManagementStatus> TransferOwnershipAsync(
+        Guid institutionId, string actingUserId, string targetUserId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
+
+        var actingMembership = await _db.UserInstitutions.SingleOrDefaultAsync(
+            item => item.InstitutionId == institutionId && item.UserId == actingUserId,
+            cancellationToken);
+        var targetMembership = await _db.UserInstitutions.SingleOrDefaultAsync(
+            item => item.InstitutionId == institutionId && item.UserId == targetUserId,
+            cancellationToken);
+
+        if (actingMembership?.Status != MembershipStatus.Active
+            || targetMembership?.Status != MembershipStatus.Active)
+            return MemberManagementStatus.InvalidOwnershipTransfer;
+
+        var ownerRole = await _db.InstitutionRoles.SingleOrDefaultAsync(
+            role => role.InstitutionId == institutionId && role.NormalizedName == "OWNER" && role.IsActive,
+            cancellationToken);
+        if (ownerRole is null) return MemberManagementStatus.InvalidRoles;
+
+        var actingOwnerAssignment = await _db.UserInstitutionRoles.SingleOrDefaultAsync(
+            item => item.UserId == actingUserId && item.InstitutionId == institutionId
+                && item.InstitutionRoleId == ownerRole.Id,
+            cancellationToken);
+        if (actingOwnerAssignment is null) return MemberManagementStatus.NotOwner;
+        if (string.IsNullOrWhiteSpace(targetUserId) || actingUserId == targetUserId)
+            return MemberManagementStatus.InvalidOwnershipTransfer;
+
+        var targetOwnerAssignment = await _db.UserInstitutionRoles.AnyAsync(
+            item => item.UserId == targetUserId && item.InstitutionId == institutionId
+                && item.InstitutionRoleId == ownerRole.Id,
+            cancellationToken);
+
+        if (!targetOwnerAssignment)
+            _db.UserInstitutionRoles.Add(new UserInstitutionRole(targetUserId, institutionId, ownerRole.Id));
+
+        _db.UserInstitutionRoles.Remove(actingOwnerAssignment);
+
+        var actingAssignments = await _db.UserInstitutionRoles
+            .Where(item => item.UserId == actingUserId && item.InstitutionId == institutionId
+                && item.InstitutionRoleId != ownerRole.Id)
+            .ToListAsync(cancellationToken);
+        if (actingAssignments.Count == 0)
+        {
+            var adminRole = await _db.InstitutionRoles.SingleOrDefaultAsync(
+                role => role.InstitutionId == institutionId && role.NormalizedName == "ADMIN" && role.IsActive,
+                cancellationToken);
+            if (adminRole is null) return MemberManagementStatus.InvalidRoles;
+            _db.UserInstitutionRoles.Add(new UserInstitutionRole(actingUserId, institutionId, adminRole.Id));
+            actingMembership.ChangeLegacyRole(adminRole.Name);
+        }
+        else
+        {
+            var remainingRoleIds = actingAssignments.Select(item => item.InstitutionRoleId).ToHashSet();
+            var remainingRoles = await _db.InstitutionRoles
+                .Where(role => remainingRoleIds.Contains(role.Id))
+                .ToListAsync(cancellationToken);
+            var primaryRole = remainingRoles.FirstOrDefault(role => role.NormalizedName == "ADMIN")
+                ?? remainingRoles.FirstOrDefault(role => role.NormalizedName == "COORDINATOR")
+                ?? remainingRoles.First();
+            actingMembership.ChangeLegacyRole(primaryRole.Name);
+        }
+
+        targetMembership.ChangeLegacyRole(ownerRole.Name);
+        await _db.SaveChangesAsync(cancellationToken);
+        await InvalidateSessionsAsync(actingUserId, cancellationToken);
+        if (!targetOwnerAssignment)
+            await InvalidateSessionsAsync(targetUserId, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return MemberManagementStatus.Success;
+    }
+
     public Task<MemberManagementStatus> SuspendAsync(
         Guid institutionId, string userId, CancellationToken cancellationToken)
         => ChangeMembershipStatusAsync(institutionId, userId, MembershipChange.Suspend, cancellationToken);

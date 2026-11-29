@@ -9,7 +9,9 @@ public enum MemberManagementStatus
     Inactive,
     InvalidRoles,
     OwnerAssignmentRequiresSuperAdmin,
-    LastOwner
+    LastOwner,
+    NotOwner,
+    InvalidOwnershipTransfer
 }
 
 public sealed record MemberRolesSnapshot(
@@ -23,6 +25,8 @@ public interface IInstitutionMemberManagementService
     Task<MemberRolesSnapshot?> GetRolesAsync(Guid institutionId, string userId, CancellationToken cancellationToken);
     Task<MemberManagementStatus> ReplaceRolesAsync(Guid institutionId, string userId,
         IReadOnlyCollection<Guid> roleIds, bool isSuperAdmin, CancellationToken cancellationToken);
+    Task<MemberManagementStatus> TransferOwnershipAsync(Guid institutionId, string actingUserId,
+        string targetUserId, CancellationToken cancellationToken);
     Task<MemberManagementStatus> SuspendAsync(Guid institutionId, string userId, CancellationToken cancellationToken);
     Task<MemberManagementStatus> ReactivateAsync(Guid institutionId, string userId, CancellationToken cancellationToken);
     Task<MemberManagementStatus> RevokeAsync(Guid institutionId, string userId, CancellationToken cancellationToken);

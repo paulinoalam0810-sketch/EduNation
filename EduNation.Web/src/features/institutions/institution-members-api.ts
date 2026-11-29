@@ -56,6 +56,12 @@ export const createInstitutionInvitation = (
 export const revokeInstitutionInvitation = (institutionId: string, invitationId: string) =>
   apiRequest<void>(`${base(institutionId)}/invitations/${invitationId}`, { method: 'DELETE' })
 
+export const transferInstitutionOwnership = (institutionId: string, targetUserId: string) =>
+  apiRequest<void>(`${base(institutionId)}/members/ownership/transfer`, {
+    method: 'POST',
+    body: JSON.stringify({ targetUserId }),
+  })
+
 export const replaceInstitutionMemberRoles = (
   institutionId: string,
   userId: string,

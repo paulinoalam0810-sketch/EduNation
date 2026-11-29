@@ -483,4 +483,94 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
             await db.SaveChangesAsync();
         }
     }
+
+    [Fact]
+    public async Task Owner_CanAtomicallyTransferOwnershipToAnotherActiveMember()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        const string actingUserId = "integration-test-user";
+        var actingMembership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId);
+        var ownerRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "OWNER");
+        var testOperatorRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var studentRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "STUDENT");
+
+        var currentAssignments = await db.UserInstitutionRoles
+            .Where(item => item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId)
+            .ToListAsync();
+        db.UserInstitutionRoles.RemoveRange(currentAssignments);
+        db.UserInstitutionRoles.Add(new UserInstitutionRole(actingUserId, ActiveInstitutionId, ownerRole.Id));
+        actingMembership.ChangeLegacyRole(ownerRole.Name);
+
+        var email = $"successor-{Guid.NewGuid():N}@edunation.test";
+        var successor = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
+        var created = await users.CreateAsync(successor, "TestPassword123!");
+        Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(error => error.Description)));
+        db.UserInstitutions.Add(new UserInstitution(successor.Id, ActiveInstitutionId, studentRole.Name));
+        db.UserInstitutionRoles.Add(new UserInstitutionRole(successor.Id, ActiveInstitutionId, studentRole.Id));
+        await db.SaveChangesAsync();
+
+        try
+        {
+            using var ownerClient = _factory.CreateAuthenticatedClient("Owner", ActiveInstitutionId);
+            using var response = await ownerClient.PostAsJsonAsync(
+                $"/api/institutions/{ActiveInstitutionId}/members/ownership/transfer",
+                new { TargetUserId = successor.Id });
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.NoContent, body);
+
+            await db.Entry(actingMembership).ReloadAsync();
+            var successorMembership = await db.UserInstitutions.SingleAsync(item =>
+                item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId);
+            await db.Entry(successorMembership).ReloadAsync();
+            Assert.Equal("Admin", actingMembership.Role);
+            Assert.Equal("Owner", successorMembership.Role);
+            Assert.False(await db.UserInstitutionRoles.AnyAsync(item =>
+                item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId
+                && item.InstitutionRoleId == ownerRole.Id));
+            Assert.True(await db.UserInstitutionRoles.AnyAsync(item =>
+                item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId
+                && item.InstitutionRoleId == ownerRole.Id));
+
+            using var formerOwnerResponse = await ownerClient.PostAsJsonAsync(
+                $"/api/institutions/{ActiveInstitutionId}/members/ownership/transfer",
+                new { TargetUserId = actingUserId });
+            Assert.Equal(HttpStatusCode.Unauthorized, formerOwnerResponse.StatusCode);
+
+            using var formerAdminClient = _factory.CreateAuthenticatedClient("Admin", ActiveInstitutionId);
+            using var formerAdminResponse = await formerAdminClient.PostAsJsonAsync(
+                $"/api/institutions/{ActiveInstitutionId}/members/ownership/transfer",
+                new { TargetUserId = actingUserId });
+            Assert.Equal(HttpStatusCode.Forbidden, formerAdminResponse.StatusCode);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            var successorAssignments = await db.UserInstitutionRoles
+                .Where(item => item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId)
+                .ToListAsync();
+            db.UserInstitutionRoles.RemoveRange(successorAssignments);
+            var successorMembership = await db.UserInstitutions.SingleOrDefaultAsync(item =>
+                item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId);
+            if (successorMembership is not null) db.UserInstitutions.Remove(successorMembership);
+            await db.SaveChangesAsync();
+            var persistedSuccessor = await users.FindByIdAsync(successor.Id);
+            if (persistedSuccessor is not null) await users.DeleteAsync(persistedSuccessor);
+
+            var actingAssignments = await db.UserInstitutionRoles
+                .Where(item => item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId)
+                .ToListAsync();
+            db.UserInstitutionRoles.RemoveRange(actingAssignments);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(actingUserId, ActiveInstitutionId, testOperatorRole.Id));
+            var persistedActingMembership = await db.UserInstitutions.SingleAsync(item =>
+                item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId);
+            persistedActingMembership.ChangeLegacyRole(testOperatorRole.Name);
+            await db.SaveChangesAsync();
+        }
+    }
 }

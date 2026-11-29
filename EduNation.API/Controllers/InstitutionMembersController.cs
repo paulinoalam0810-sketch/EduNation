@@ -45,6 +45,20 @@ public sealed class InstitutionMembersController : ControllerBase
         return MapStatus(status);
     }
 
+    [HttpPost("ownership/transfer")]
+    [Authorize(Policy = "Permission:institution.members.manage")]
+    public async Task<IActionResult> TransferOwnership(
+        Guid institutionId, [FromBody] TransferOwnershipRequest request, CancellationToken cancellationToken)
+    {
+        if (_tenantContext.InstitutionId != institutionId) return Forbid();
+        var actingUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(actingUserId)) return Forbid();
+
+        return MapStatus(await _members.TransferOwnershipAsync(
+            institutionId, actingUserId, request?.TargetUserId ?? string.Empty, cancellationToken));
+    }
+
     [HttpPost("{userId}/suspend")]
     [Authorize(Policy = "Permission:institution.members.manage")]
     public async Task<IActionResult> SuspendMember(
@@ -80,8 +94,11 @@ public sealed class InstitutionMembersController : ControllerBase
         MemberManagementStatus.InvalidRoles => BadRequest(new { error = "One or more roles are invalid for this institution." }),
         MemberManagementStatus.OwnerAssignmentRequiresSuperAdmin => Forbid(),
         MemberManagementStatus.LastOwner => Conflict(new { error = "The institution must always have at least one active Owner." }),
+        MemberManagementStatus.NotOwner => Forbid(),
+        MemberManagementStatus.InvalidOwnershipTransfer => BadRequest(new { error = "Choose another active member of this institution to receive ownership." }),
         _ => StatusCode(StatusCodes.Status500InternalServerError)
     };
 
     public sealed record ReplaceMemberRolesRequest(IReadOnlyCollection<Guid> RoleIds);
+    public sealed record TransferOwnershipRequest(string TargetUserId);
 }
