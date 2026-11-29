@@ -33,13 +33,21 @@ public sealed class ApiAuthenticationPolicyTests : IClassFixture<CustomWebApplic
 
     [Theory]
     [InlineData("/api/auth/switch-institution")]
-    [InlineData("/api/auth/logout")]
     public async Task ProtectedPostEndpoints_ShouldRejectAnonymousRequests(string endpoint)
     {
         using var content = new StringContent("{}", Encoding.UTF8, "application/json");
         using var response = await _client.PostAsync(endpoint, content);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_ShouldRequireSameSiteWebClientHeader()
+    {
+        using var content = new StringContent("{}", Encoding.UTF8, "application/json");
+        using var response = await _client.PostAsync("/api/auth/logout", content);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Theory]

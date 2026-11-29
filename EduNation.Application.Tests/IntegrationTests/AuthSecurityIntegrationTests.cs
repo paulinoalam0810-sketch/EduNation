@@ -123,7 +123,9 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
             Email = email,
             Password = "StrongPassword123!"
         });
-        Assert.Equal(HttpStatusCode.Unauthorized, loginWithoutMfa.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, loginWithoutMfa.StatusCode);
+        using var mfaRequiredDocument = JsonDocument.Parse(await loginWithoutMfa.Content.ReadAsStringAsync());
+        Assert.True(mfaRequiredDocument.RootElement.GetProperty("requiresMfa").GetBoolean());
 
         using var loginWithRecoveryCode = await anonymousClient.PostAsJsonAsync("/api/auth/login", new
         {
@@ -369,12 +371,17 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
 
         using var document = JsonDocument.Parse(body);
         Assert.False(string.IsNullOrWhiteSpace(document.RootElement.GetProperty("token").GetString()));
-        Assert.False(string.IsNullOrWhiteSpace(document.RootElement.GetProperty("refreshToken").GetString()));
+        Assert.False(document.RootElement.TryGetProperty("refreshToken", out _));
+        var setCookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+        Assert.Contains("EduNation.RefreshToken=", setCookie, StringComparison.Ordinal);
+        Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/api/auth", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(900, document.RootElement.GetProperty("expiresIn").GetInt32());
     }
 
     [Fact]
-    public async Task Refresh_ShouldRotateToken_AndRejectReuse()
+    public async Task Refresh_ShouldRotateHttpOnlyCookie_AndRejectReuse()
     {
         using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
@@ -388,33 +395,38 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
 
         using var loginResponse = await _client.SendAsync(loginRequest);
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
-        using var loginDocument = JsonDocument.Parse(await loginResponse.Content.ReadAsStringAsync());
-        var originalRefresh = loginDocument.RootElement.GetProperty("refreshToken").GetString();
+        var originalCookie = Assert.Single(loginResponse.Headers.GetValues("Set-Cookie")).Split(';')[0];
 
         using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
         {
-            Content = JsonContent.Create(new { RefreshToken = originalRefresh, InstitutionId })
+            Content = JsonContent.Create(new { InstitutionId })
         };
         refreshRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+        refreshRequest.Headers.Add("Cookie", originalCookie);
+        refreshRequest.Headers.Add("X-EduNation-Client", "web");
 
-        using var refreshResponse = await _client.SendAsync(refreshRequest);
+        using var refreshClient = _factory.CreateAnonymousClient();
+        using var refreshResponse = await refreshClient.SendAsync(refreshRequest);
         Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
         using var refreshDocument = JsonDocument.Parse(await refreshResponse.Content.ReadAsStringAsync());
-        var replacement = refreshDocument.RootElement.GetProperty("refreshToken").GetString();
-        Assert.NotEqual(originalRefresh, replacement);
+        Assert.False(refreshDocument.RootElement.TryGetProperty("refreshToken", out _));
+        var replacementCookie = Assert.Single(refreshResponse.Headers.GetValues("Set-Cookie")).Split(';')[0];
+        Assert.NotEqual(originalCookie, replacementCookie);
 
         using var reuseRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
         {
-            Content = JsonContent.Create(new { RefreshToken = originalRefresh, InstitutionId })
+            Content = JsonContent.Create(new { InstitutionId })
         };
         reuseRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
-
-        using var reuseResponse = await _client.SendAsync(reuseRequest);
+        reuseRequest.Headers.Add("Cookie", originalCookie);
+        reuseRequest.Headers.Add("X-EduNation-Client", "web");
+        using var reuseClient = _factory.CreateAnonymousClient();
+        using var reuseResponse = await reuseClient.SendAsync(reuseRequest);
         Assert.Equal(HttpStatusCode.Unauthorized, reuseResponse.StatusCode);
     }
 
     [Fact]
-    public async Task Logout_ShouldRevokeRefreshSessions()
+    public async Task Refresh_ShouldRejectCookieRequestsWithoutWebClientHeader()
     {
         using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
@@ -427,21 +439,58 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
         loginRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
 
         using var loginResponse = await _client.SendAsync(loginRequest);
-        using var loginDocument = JsonDocument.Parse(await loginResponse.Content.ReadAsStringAsync());
-        var refreshToken = loginDocument.RootElement.GetProperty("refreshToken").GetString();
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        var refreshCookie = Assert.Single(loginResponse.Headers.GetValues("Set-Cookie")).Split(';')[0];
 
-        using var logoutResponse = await _client.PostAsync("/api/auth/logout", null);
+        using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
+        {
+            Content = JsonContent.Create(new { InstitutionId })
+        };
+        refreshRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+        refreshRequest.Headers.Add("Cookie", refreshCookie);
+
+        using var refreshClient = _factory.CreateAnonymousClient();
+        using var refreshResponse = await refreshClient.SendAsync(refreshRequest);
+        Assert.Equal(HttpStatusCode.Forbidden, refreshResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_ShouldRevokeRefreshSessionsAndClearCookie()
+    {
+        using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new
+            {
+                Email = "integration-test-user@edunation.test",
+                Password = "TestPassword123!"
+            })
+        };
+        loginRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
+
+        using var loginResponse = await _client.SendAsync(loginRequest);
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        var refreshCookie = Assert.Single(loginResponse.Headers.GetValues("Set-Cookie")).Split(';')[0];
+
+        using var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
+        logoutRequest.Headers.Add("Cookie", refreshCookie);
+        logoutRequest.Headers.Add("X-EduNation-Client", "web");
+        using var logoutClient = _factory.CreateAnonymousClient();
+        using var logoutResponse = await logoutClient.SendAsync(logoutRequest);
         Assert.Equal(HttpStatusCode.NoContent, logoutResponse.StatusCode);
+        Assert.Contains("expires=", Assert.Single(logoutResponse.Headers.GetValues("Set-Cookie")), StringComparison.OrdinalIgnoreCase);
 
         using var staleAccessResponse = await _client.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, staleAccessResponse.StatusCode);
 
         using var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
         {
-            Content = JsonContent.Create(new { RefreshToken = refreshToken, InstitutionId })
+            Content = JsonContent.Create(new { InstitutionId })
         };
         refreshRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
-        using var refreshResponse = await _client.SendAsync(refreshRequest);
+        refreshRequest.Headers.Add("Cookie", refreshCookie);
+        refreshRequest.Headers.Add("X-EduNation-Client", "web");
+        using var refreshClient = _factory.CreateAnonymousClient();
+        using var refreshResponse = await refreshClient.SendAsync(refreshRequest);
         Assert.Equal(HttpStatusCode.Unauthorized, refreshResponse.StatusCode);
     }
 

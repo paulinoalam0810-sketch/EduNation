@@ -28,6 +28,10 @@ public sealed class AuthController : ControllerBase
     private readonly RefreshTokenService _refreshTokens;
     private readonly EduNation.Application.Abstractions.Persistence.IEmailSender _emailSender;
     private readonly IOptionsMonitor<JwtBearerOptions> _jwtBearerOptions;
+    private readonly IWebHostEnvironment _environment;
+
+    private const string DevelopmentRefreshCookieName = "EduNation.RefreshToken";
+    private const string ProductionRefreshCookieName = "__Secure-EduNation.RefreshToken";
 
     public AuthController(
         UserManager<IdentityUser> userManager,
@@ -36,7 +40,8 @@ public sealed class AuthController : ControllerBase
         IAuthPersistenceRepository authRepository,
         RefreshTokenService refreshTokens,
         EduNation.Application.Abstractions.Persistence.IEmailSender emailSender,
-        IOptionsMonitor<JwtBearerOptions> jwtBearerOptions)
+        IOptionsMonitor<JwtBearerOptions> jwtBearerOptions,
+        IWebHostEnvironment environment)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -45,6 +50,7 @@ public sealed class AuthController : ControllerBase
         _refreshTokens = refreshTokens;
         _emailSender = emailSender;
         _jwtBearerOptions = jwtBearerOptions;
+        _environment = environment;
     }
 
     [HttpPost("register")]
@@ -252,6 +258,10 @@ public sealed class AuthController : ControllerBase
             if (!user.TwoFactorEnabled)
                 return Ok(new { requiresMfaSetup = true, user.Id, user.Email });
 
+            if (string.IsNullOrWhiteSpace(request.TwoFactorCode)
+                && string.IsNullOrWhiteSpace(request.RecoveryCode))
+                return Ok(new { requiresMfa = true, user.Id, user.Email });
+
             var validAuthenticatorCode = !string.IsNullOrWhiteSpace(request.TwoFactorCode)
                 && await _userManager.VerifyTwoFactorTokenAsync(
                     user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.TwoFactorCode);
@@ -302,9 +312,13 @@ public sealed class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken cancellationToken)
     {
-        if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken)) return BadRequest();
+        if (request is null) return BadRequest();
+        if (!string.Equals(Request.Headers["X-EduNation-Client"], "web", StringComparison.Ordinal))
+            return StatusCode(StatusCodes.Status403Forbidden);
+        var rawRefreshToken = Request.Cookies[GetRefreshCookieName()];
+        if (string.IsNullOrWhiteSpace(rawRefreshToken)) return Unauthorized();
 
-        var userId = await _refreshTokens.GetUserIdAsync(request.RefreshToken, cancellationToken);
+        var userId = await _refreshTokens.GetUserIdAsync(rawRefreshToken, cancellationToken);
         if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
 
         var user = await _userManager.FindByIdAsync(userId);
@@ -334,16 +348,16 @@ public sealed class AuthController : ControllerBase
         }
 
         var rotated = await _refreshTokens.RotateAsync(
-            request.RefreshToken,
+            rawRefreshToken,
             HttpContext.Connection.RemoteIpAddress?.ToString(),
             cancellationToken);
         if (rotated is null) return Unauthorized();
 
+        SetRefreshTokenCookie(rotated.Value.RawToken);
         var accessToken = GenerateAccessToken(user, institutionId, roles, isSuperAdmin);
         return Ok(new
         {
             token = accessToken,
-            refreshToken = rotated.Value.RawToken,
             tokenType = "Bearer",
             expiresIn = 900
         });
@@ -436,17 +450,26 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("logout")]
+    [AllowAnonymous]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
+        if (!string.Equals(Request.Headers["X-EduNation-Client"], "web", StringComparison.Ordinal))
+            return StatusCode(StatusCodes.Status403Forbidden);
+
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var refreshToken = Request.Cookies[GetRefreshCookieName()];
+        if (string.IsNullOrWhiteSpace(userId) && !string.IsNullOrWhiteSpace(refreshToken))
+            userId = await _refreshTokens.GetUserIdAsync(refreshToken, cancellationToken);
+
         if (!string.IsNullOrWhiteSpace(userId))
         {
             var user = await _userManager.FindByIdAsync(userId);
             if (user is not null) await _userManager.UpdateSecurityStampAsync(user);
             await _refreshTokens.RevokeAllAsync(userId, cancellationToken);
             await RevokeSuperAdminGrantsAsync(
-                userId, "SuperAdmin ended the current session.", cancellationToken);
+                userId, "User ended the current session.", cancellationToken);
         }
+        ClearRefreshTokenCookie();
         return NoContent();
     }
 
@@ -455,24 +478,56 @@ public sealed class AuthController : ControllerBase
         bool isSuperAdmin, CancellationToken cancellationToken, Guid? superAdminGrantId = null)
     {
         var accessToken = GenerateAccessToken(user, institutionId, roles, isSuperAdmin, superAdminGrantId);
-        string? refreshToken = null;
         if (!superAdminGrantId.HasValue)
         {
             var refresh = await _refreshTokens.IssueAsync(
                 user.Id, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
-            refreshToken = refresh.RawToken;
+            SetRefreshTokenCookie(refresh.RawToken);
+        }
+        else
+        {
+            ClearRefreshTokenCookie();
         }
 
         return Ok(new
         {
             token = accessToken,
-            refreshToken,
             tokenType = "Bearer",
             expiresIn = 900,
             user.Id,
             user.Email,
             roles,
             activeInstitutionId = institutionId
+        });
+    }
+
+    private string GetRefreshCookieName()
+        => _environment.IsDevelopment()
+            ? DevelopmentRefreshCookieName
+            : ProductionRefreshCookieName;
+
+    private void SetRefreshTokenCookie(string rawToken)
+    {
+        Response.Cookies.Append(GetRefreshCookieName(), rawToken, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps || !_environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/auth",
+            Expires = DateTimeOffset.UtcNow.AddDays(7),
+            IsEssential = true
+        });
+    }
+
+    private void ClearRefreshTokenCookie()
+    {
+        Response.Cookies.Delete(GetRefreshCookieName(), new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps || !_environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/auth",
+            IsEssential = true
         });
     }
 
@@ -532,6 +587,6 @@ public sealed class AuthController : ControllerBase
     public sealed record ResetPasswordRequest(string Email, string Token, string NewPassword);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
     public sealed record LoginRequest(string Email, string Password, Guid? InstitutionId = null, string? TwoFactorCode = null, string? RecoveryCode = null);
-    public sealed record RefreshRequest(string RefreshToken, Guid? InstitutionId = null);
+    public sealed record RefreshRequest(Guid? InstitutionId = null);
     public sealed record SwitchInstitutionRequest(Guid InstitutionId, string? Reason = null);
 }
