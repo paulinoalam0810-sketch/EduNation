@@ -9,6 +9,7 @@ import { CourseSectionsRoute } from '../features/academics/CourseSectionsRoute'
 import { InstitutionAcademicSettingsRoute } from '../features/academics/InstitutionAcademicSettingsRoute'
 import { EnrollmentsRoute } from '../features/enrollments/EnrollmentsRoute'
 import { AttendanceRoute } from '../features/attendance/AttendanceRoute'
+import { GradesRoute } from '../features/grades/GradesRoute'
 import { LoginPage } from '../features/auth/LoginPage'
 import { AcceptInvitationPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage } from '../features/auth/AuthFlowPages'
 import { ProtectedRoute } from './ProtectedRoute'
@@ -33,7 +34,7 @@ export const router = createBrowserRouter([
           { path: 'academics/settings', element: <InstitutionAcademicSettingsRoute /> },
           { path: 'enrollments', element: <EnrollmentsRoute /> },
           { path: 'attendance', element: <AttendanceRoute /> },
-          { path: 'grades', element: <SectionPlaceholderPage title="Calificaciones" description="Gestiona evaluaciones, calificaciones e informes académicos." /> },
+          { path: 'grades', element: <GradesRoute /> },
           { path: 'institution', element: <SectionPlaceholderPage title="Institución" description="Configura la información y las preferencias institucionales." /> },
         ],
       },

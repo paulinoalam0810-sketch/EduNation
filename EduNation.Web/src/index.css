@@ -295,3 +295,16 @@ a { color: inherit; text-decoration: none; }
 .academic-tabs button.academic-tab-active { color: #347e70; background: #fff; box-shadow: 0 1px 4px #26384a12; }
 .academic-description { max-width: 300px; overflow: hidden; color: #9aa5b2; font-size: 9px; text-overflow: ellipsis; }
 @media (max-width: 520px) { .academic-tabs { flex-direction: column; } .academic-tabs button { justify-content: flex-start; } }
+
+/* Grades module */
+.students-form select, .students-form textarea { width: 100%; padding: 10px 11px; border: 1px solid #e2e8ed; border-radius: 7px; outline: none; color: #27384a; background: #fbfcfd; font-size: 11px; }
+.students-form select { height: 41px; }
+.students-form textarea { resize: vertical; }
+.students-form select:focus, .students-form textarea:focus, .students-table td input:focus { border-color: #75c9b8; box-shadow: 0 0 0 3px #83d6c21c; }
+.students-table td input { width: 125px; min-height: 34px; padding: 0 8px; border: 1px solid #e2e8ed; border-radius: 6px; outline: none; color: #344255; background: #fff; font-size: 10px; }
+.students-table td input:disabled { color: #8995a4; background: #f7f9fa; }
+.table-link-button { padding: 0; border: 0; color: #398b79; background: transparent; font-size: 10px; font-weight: 700; text-align: left; }
+.table-link-button:hover { text-decoration: underline; }
+.table-secondary { display: block; max-width: 260px; margin-top: 4px; overflow: hidden; color: #9aa5b2; font-size: 9px; text-overflow: ellipsis; }
+.students-form-full { grid-column: 1 / -1; }
+.selected-row { background: #f3faf7; }
