@@ -6,10 +6,12 @@ namespace EduNation.Application.Tests.Integration;
 
 public sealed class ApiAuthenticationPolicyTests : IClassFixture<CustomWebApplicationFactory>
 {
+    private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
     public ApiAuthenticationPolicyTests(CustomWebApplicationFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
         _client.DefaultRequestHeaders.Authorization = null;
     }
@@ -53,6 +55,24 @@ public sealed class ApiAuthenticationPolicyTests : IClassFixture<CustomWebApplic
         Assert.Equal(
             "camera=(), geolocation=(), microphone=()",
             response.Headers.GetValues("Permissions-Policy").Single());
+        Assert.Equal("no-store, no-cache, max-age=0", response.Headers.GetValues("Cache-Control").Single());
+        Assert.Equal("no-cache", response.Headers.GetValues("Pragma").Single());
+        Assert.Equal(DateTimeOffset.UnixEpoch, response.Content.Headers.Expires);
+    }
+
+    [Fact]
+    public async Task Hsts_ShouldBeIncludedForHttpsRequestsOutsideDevelopment()
+    {
+        using var httpsClient = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://edunation.test")
+        });
+
+        using var response = await httpsClient.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains("max-age=31536000", response.Headers.GetValues("Strict-Transport-Security").Single());
+        Assert.Contains("includeSubDomains", response.Headers.GetValues("Strict-Transport-Security").Single());
     }
 
     [Fact]
