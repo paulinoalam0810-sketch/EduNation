@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/auth-context'
+import { canManageInstitutionMembers } from '../features/institutions/institution-member-access'
 import { apiRequest, type InstitutionOption } from '../services/api'
 import {
   Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap,
@@ -113,7 +114,7 @@ export function AppLayout() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          {(user?.roles.includes("Owner") || user?.roles.includes("Admin") || user?.roles.includes("SuperAdmin") || user?.institutionRole === "Owner" || user?.institutionRole === "Admin") && <NavLink to="/institution/members" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
+          {canManageInstitutionMembers(user) && <NavLink to="/institution/members" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
             <Users size={18} /><span>Miembros y accesos</span>
           </NavLink>}          <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
             <Settings2 size={18} /><span>Configuración</span>

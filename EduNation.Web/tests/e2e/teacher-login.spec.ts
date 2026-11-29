@@ -37,4 +37,9 @@ test('permite iniciar sesión con la cuenta real de docente', async ({ page }) =
 
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('heading', { name: /bienvenido a edunation/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Miembros y accesos' })).toHaveCount(0)
+
+  await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
+  await expect(page.getByRole('alert')).toContainText('Tu rol no tiene permisos', { timeout: 90_000 })
+  await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toHaveCount(0)
 })

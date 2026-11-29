@@ -154,6 +154,19 @@ for (const account of administrativeAccounts) {
 
     if (account.email === 'owner@edunation.test') {
       await verifyInstitutionMemberAdministration(page)
+    } else if (account.email === 'coordinator@edunation.test') {
+      if (process.env.E2E_EXPECT_ADMIN === 'true') {
+        await expect(page.getByRole('link', { name: 'Miembros y accesos' })).toBeVisible()
+        await page.getByRole('link', { name: 'Miembros y accesos' }).click()
+        await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toHaveCount(0)
+      } else {
+        await expect(page.getByRole('link', { name: 'Miembros y accesos' })).toHaveCount(0)
+        await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
+        await expect(page.getByRole('alert')).toContainText('Tu rol no tiene permisos', { timeout: 90_000 })
+        await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toHaveCount(0)
+      }
     }
   })
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Check, Clock3, MailPlus, Search, ShieldCheck, UserRoundCog, UserX, X } from 'lucide-react'
 import { useAuth } from '../../app/auth-context'
+import { canManageInstitutionMembers } from './institution-member-access'
 import {
   changeInstitutionMemberStatus,
   createInstitutionInvitation,
@@ -33,10 +34,7 @@ export function InstitutionMembersPage() {
   const institutionId = user?.institutionId ?? ''
   const queryClient = useQueryClient()
   const isSuperAdmin = user?.roles.includes('SuperAdmin') ?? false
-  const canManage = isSuperAdmin
-    || user?.roles.some(role => role === 'Owner' || role === 'Admin') === true
-    || user?.institutionRole === 'Owner'
-    || user?.institutionRole === 'Admin'
+  const canManage = canManageInstitutionMembers(user)
 
   const [search, setSearch] = useState('')
   const [invitationEmail, setInvitationEmail] = useState('')
@@ -137,7 +135,7 @@ export function InstitutionMembersPage() {
   })
 
   const activeCount = membersQuery.data?.filter(member => member.status === 'Active').length ?? 0
-  const activeOwnerCount = membersQuery.data?.filter(member => member.status === 'Active' && member.roles.includes('Owner')).length ?? 0
+  const activeOwnerCount = membersQuery.data?.filter(member => member.status === 'Active' && (member.roles.includes('Owner') || member.primaryRole === 'Owner')).length ?? 0
   const pendingCount = invitationsQuery.data?.filter(invitation => invitation.status === 'Pending').length ?? 0
 
   function confirmMemberAction(member: InstitutionMember, action: 'suspend' | 'reactivate' | 'revoke') {
@@ -246,7 +244,7 @@ export function InstitutionMembersPage() {
                       <td><span className={member.status === 'Active' ? 'student-status student-status-active' : 'student-status'}>{statusLabel(member.status)}</span></td>
                       <td>{formatDate(member.createdAt)}</td>
                       <td><div className="student-row-actions">
-                        <button aria-label={`Administrar roles de ${member.email}`} title="Administrar roles" disabled={member.status !== 'Active'} onClick={() => { setSuccessMessage(''); setSelectedRoleIds((rolesQuery.data ?? []).filter(role => member.roles.includes(role.name)).map(role => role.id)); setSelectedMember(member) }}><ShieldCheck size={15} /></button>
+                        <button aria-label={`Administrar roles de ${member.email}`} title="Administrar roles" disabled={member.status !== 'Active'} onClick={() => { setSuccessMessage(''); setSelectedRoleIds((rolesQuery.data ?? []).filter(role => member.roles.includes(role.name) || member.primaryRole === role.name).map(role => role.id)); setSelectedMember(member) }}><ShieldCheck size={15} /></button>
                         {member.status === 'Active' && <button aria-label={`Suspender ${member.email}`} title="Suspender acceso" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'suspend')}><UserX size={15} /></button>}
                         {member.status === 'Suspended' && <button aria-label={`Reactivar ${member.email}`} title="Reactivar acceso" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'reactivate')}><Check size={15} /></button>}
                         {member.status !== 'Revoked' && <button aria-label={`Revocar ${member.email}`} title="Revocar membresía" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'revoke')}><X size={15} /></button>}
