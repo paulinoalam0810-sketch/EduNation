@@ -66,7 +66,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest();
 
         var user = await _userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
+        if (user is null || !await HasValidPasswordWithLockoutAsync(user, request.Password))
             return Unauthorized();
 
         var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
@@ -96,7 +96,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest();
 
         var user = await _userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
+        if (user is null || !await HasValidPasswordWithLockoutAsync(user, request.Password))
             return Unauthorized();
         if (user.TwoFactorEnabled)
             return Conflict(new { error = "MFA is already enabled. Use the recovery-code management endpoint." });
@@ -529,6 +529,13 @@ public sealed class AuthController : ControllerBase
             Path = "/api/auth",
             IsEssential = true
         });
+    }
+
+    private async Task<bool> HasValidPasswordWithLockoutAsync(IdentityUser user, string password)
+    {
+        var result = await _signInManager.CheckPasswordSignInAsync(
+            user, password, lockoutOnFailure: true);
+        return result.Succeeded;
     }
 
     private Task RevokeSuperAdminGrantsAsync(

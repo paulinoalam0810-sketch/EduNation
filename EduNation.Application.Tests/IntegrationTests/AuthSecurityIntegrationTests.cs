@@ -44,6 +44,43 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task MfaSetup_ShouldApplyIdentityLockoutAfterRepeatedInvalidPasswords()
+    {
+        using var anonymousClient = _factory.CreateAnonymousClient();
+        var email = $"mfa-lockout-{Guid.NewGuid():N}@edunation.test";
+        using var bootstrapResponse = await anonymousClient.PostAsJsonAsync("/api/bootstrap/superadmin", new
+        {
+            BootstrapKey = "TestOnlySuperAdminBootstrapKey_1234567890",
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.Created, bootstrapResponse.StatusCode);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var failedSetup = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/setup", new
+            {
+                Email = email,
+                Password = "WrongPassword123!"
+            });
+            Assert.Equal(HttpStatusCode.Unauthorized, failedSetup.StatusCode);
+        }
+
+        using var lockedSetup = await anonymousClient.PostAsJsonAsync("/api/auth/mfa/setup", new
+        {
+            Email = email,
+            Password = "StrongPassword123!"
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, lockedSetup.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var user = await userManager.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        Assert.True(await userManager.IsLockedOutAsync(user));
+    }
+
+    [Fact]
     public async Task SuperAdminBootstrap_ShouldCreateOnlyTheFirstGlobalAdministrator()
     {
         using var anonymousClient = _factory.CreateAnonymousClient();
