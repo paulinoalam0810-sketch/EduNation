@@ -226,26 +226,18 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
 
         var targetUser = await userManager.FindByEmailAsync(invitedEmail);
         Assert.NotNull(targetUser);
-        Assert.False(targetUser!.EmailConfirmed);
+        Assert.True(targetUser!.EmailConfirmed);
 
-        using (var loginResponse = await anonymousClient.PostAsJsonAsync(
-                   "/api/auth/login",
-                   new { Email = invitedEmail, Password = "TestPassword123!" }))
+        using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
-            Assert.Equal(HttpStatusCode.Unauthorized, loginResponse.StatusCode);
-        }
-
-        var confirmationToken = await userManager.GenerateEmailConfirmationTokenAsync(targetUser);
-        using (var confirmationResponse = await anonymousClient.PostAsJsonAsync(
-                   "/api/auth/email/confirm",
-                   new { UserId = targetUser.Id, Token = confirmationToken }))
+            Content = JsonContent.Create(new { Email = invitedEmail, Password = "TestPassword123!" })
+        };
+        loginRequest.Headers.Add("X-Institution-Id", ActiveInstitutionId.ToString());
+        using (var loginResponse = await anonymousClient.SendAsync(loginRequest))
         {
-            var confirmationBody = await confirmationResponse.Content.ReadAsStringAsync();
-            Assert.True(confirmationResponse.StatusCode == HttpStatusCode.NoContent, $"Status {confirmationResponse.StatusCode}: {confirmationBody}");
+            var loginBody = await loginResponse.Content.ReadAsStringAsync();
+            Assert.True(loginResponse.StatusCode == HttpStatusCode.OK, loginBody);
         }
-
-        await dbContext.Entry(targetUser).ReloadAsync();
-        Assert.True(targetUser.EmailConfirmed);
 
         var targetMembership = await dbContext.UserInstitutions.SingleAsync(item =>
             item.UserId == targetUser.Id && item.InstitutionId == ActiveInstitutionId);

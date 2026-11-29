@@ -192,7 +192,9 @@ public sealed class InstitutionInvitationManagementService : IInstitutionInvitat
             {
                 UserName = invitation.Email,
                 Email = invitation.Email,
-                EmailConfirmed = false
+                // The single-use invitation token was delivered to this address,
+                // so accepting it also proves control of the invited mailbox.
+                EmailConfirmed = true
             };
             var create = await _users.CreateAsync(user, password);
             if (!create.Succeeded)
@@ -201,7 +203,12 @@ public sealed class InstitutionInvitationManagementService : IInstitutionInvitat
         }
         else if (!user.EmailConfirmed)
         {
-            return new(InvitationOperationStatus.EmailConfirmationRequired);
+            // Possession of the single-use invitation token verifies the email address.
+            user.EmailConfirmed = true;
+            var update = await _users.UpdateAsync(user);
+            if (!update.Succeeded)
+                return new(InvitationOperationStatus.IdentityFailure,
+                    Errors: update.Errors.Select(error => new IdentityOperationError(error.Code, error.Description)).ToArray());
         }
 
         var alreadyMember = await _db.UserInstitutions.IgnoreQueryFilters().AnyAsync(

@@ -218,7 +218,8 @@ builder.Services.AddScoped<IInstitutionInvitationManagementService, InstitutionI
 builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<IDataProtectionProvider>()
     .CreateProtector(EmailOutboxProcessor.DataProtectionPurpose));
-builder.Services.AddHostedService<EmailOutboxBackgroundService>();
+if (!builder.Environment.IsEnvironment("Testing"))
+    builder.Services.AddHostedService<EmailOutboxBackgroundService>();
 builder.Services.AddScoped<GetSuperAdminAuditLogsUseCase>();
 builder.Services.AddScoped<RevokeSuperAdminAccessGrantUseCase>();
 builder.Services.AddScoped<IInstitutionRepository, InstitutionRepository>();
