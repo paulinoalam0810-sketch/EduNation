@@ -1,4 +1,4 @@
-﻿using EduNation.Application.Abstractions.Persistence;
+using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.Abstractions.Tenancy;
 using EduNation.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +31,7 @@ public sealed class InstitutionRepository : IInstitutionRepository
         => _db.Institutions.AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == institutionId && item.IsActive, cancellationToken);
 
-    public async Task<IReadOnlyList<UserInstitution>?> GetUsersAsync(
+    public async Task<IReadOnlyList<InstitutionMemberSummary>?> GetUsersAsync(
         Guid institutionId,
         CancellationToken cancellationToken)
     {
@@ -40,9 +40,40 @@ public sealed class InstitutionRepository : IInstitutionRepository
         if (!exists)
             return null;
 
-        return await _db.UserInstitutions.AsNoTracking()
-            .Where(item => item.InstitutionId == institutionId)
+        var members = await (
+            from membership in _db.UserInstitutions.AsNoTracking()
+            join user in _db.Users.AsNoTracking() on membership.UserId equals user.Id
+            where membership.InstitutionId == institutionId
+            orderby user.Email
+            select new
+            {
+                membership.UserId,
+                Email = user.Email ?? string.Empty,
+                membership.Role,
+                membership.Status,
+                membership.CreatedAt
+            }).ToListAsync(cancellationToken);
+
+        var userIds = members.Select(item => item.UserId).ToArray();
+        var assignedRoles = await (
+            from assignment in _db.UserInstitutionRoles.AsNoTracking()
+            join role in _db.InstitutionRoles.AsNoTracking()
+                on assignment.InstitutionRoleId equals role.Id
+            where assignment.InstitutionId == institutionId && userIds.Contains(assignment.UserId)
+                && role.IsActive
+            select new { assignment.UserId, role.Name })
             .ToListAsync(cancellationToken);
+
+        return members.Select(member => new InstitutionMemberSummary(
+            member.UserId,
+            member.Email,
+            member.Role,
+            member.Status.ToString(),
+            member.CreatedAt,
+            assignedRoles.Where(item => item.UserId == member.UserId)
+                .Select(item => item.Name)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray())).ToList();
     }
 
     public async Task CreateWithDefaultsAsync(

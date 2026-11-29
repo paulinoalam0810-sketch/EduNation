@@ -12,6 +12,7 @@ import { AttendanceRoute } from '../features/attendance/AttendanceRoute'
 import { GradesRoute } from '../features/grades/GradesRoute'
 import { LoginPage } from '../features/auth/LoginPage'
 import { AcceptInvitationPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage } from '../features/auth/AuthFlowPages'
+import { InstitutionMembersRoute } from '../features/institutions/InstitutionMembersRoute'
 import { ProtectedRoute } from './ProtectedRoute'
 
 export const router = createBrowserRouter([
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
           { path: 'attendance', element: <AttendanceRoute /> },
           { path: 'grades', element: <GradesRoute /> },
           { path: 'institution', element: <SectionPlaceholderPage title="Institución" description="Configura la información y las preferencias institucionales." /> },
+          { path: 'institution/members', element: <InstitutionMembersRoute /> },
         ],
       },
     ],

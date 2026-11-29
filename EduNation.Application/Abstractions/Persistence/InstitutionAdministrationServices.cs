@@ -58,6 +58,7 @@ public sealed record InvitationOperationResult(
 
 public interface IInstitutionInvitationManagementService
 {
+    Task<IReadOnlyCollection<InstitutionInvitationSummary>> GetPendingAsync(Guid institutionId, CancellationToken cancellationToken);
     Task<InvitationOperationResult> CreateAsync(Guid institutionId, string inviterId, string? emailInput,
         Guid roleId, string? reason, bool ownerOnly, bool isSuperAdmin, string? publicBaseUrl,
         CancellationToken cancellationToken);

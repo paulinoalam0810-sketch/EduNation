@@ -174,6 +174,16 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+    options.AddPolicy("invitation", httpContext =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
     options.AddPolicy("bootstrap", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -189,7 +199,9 @@ builder.Services.AddScoped<EduNation.API.Security.RefreshTokenService>();
 builder.Services.AddScoped<EduNation.Application.Abstractions.Persistence.IEmailSender, EduNation.API.Services.SmtpEmailSender>();
 builder.Services.AddScoped<IRefreshTokenRevoker>(serviceProvider =>
     serviceProvider.GetRequiredService<EduNation.API.Security.RefreshTokenService>());
-builder.Services.AddScoped<EduNation.Application.Abstractions.Tenancy.ITenantContext, EduNation.API.Security.TenantContext>();
+builder.Services.AddScoped<EduNation.API.Security.TenantContext>();
+builder.Services.AddScoped<EduNation.Application.Abstractions.Tenancy.ITenantContext>(
+    serviceProvider => serviceProvider.GetRequiredService<EduNation.API.Security.TenantContext>());
 builder.Services.AddScoped<EduNation.Application.Abstractions.Tenancy.IWritableTenantContext>(
     serviceProvider => serviceProvider.GetRequiredService<EduNation.API.Security.TenantContext>());
 

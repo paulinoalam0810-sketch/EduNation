@@ -7,7 +7,6 @@ using EduNation.Domain.Entities;
 using EduNation.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace EduNation.Infrastructure.Services;
 
@@ -25,6 +24,45 @@ public sealed class InstitutionInvitationManagementService : IInstitutionInvitat
         _db = db;
         _users = users;
         _emailProtector = emailProtector;
+    }
+
+    public async Task<IReadOnlyCollection<InstitutionInvitationSummary>> GetPendingAsync(
+        Guid institutionId, CancellationToken cancellationToken)
+    {
+        var invitationQuery = _db.InstitutionInvitations.AsNoTracking()
+            .Where(item => item.InstitutionId == institutionId);
+        var invitations = _db.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite"
+            ? await invitationQuery.ToListAsync(cancellationToken)
+            : await invitationQuery.OrderByDescending(item => item.CreatedAt)
+                .Take(100).ToListAsync(cancellationToken);
+        if (invitations.Count == 0) return [];
+
+        var roleIds = invitations.Select(item => item.InstitutionRoleId).Distinct().ToArray();
+        var roles = await _db.InstitutionRoles.AsNoTracking()
+            .Where(item => item.InstitutionId == institutionId && roleIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, item => item.Name, cancellationToken);
+
+        var inviterIds = invitations.Select(item => item.InvitedByUserId).Distinct().ToArray();
+        var inviters = await _db.Users.AsNoTracking()
+            .Where(item => inviterIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, item => item.Email ?? string.Empty, cancellationToken);
+
+        var now = DateTimeOffset.UtcNow;
+        return invitations
+            .OrderByDescending(item => item.CreatedAt)
+            .Take(100)
+            .Select(item => new InstitutionInvitationSummary(
+                item.Id,
+                item.Email,
+                roles.GetValueOrDefault(item.InstitutionRoleId, "Rol no disponible"),
+                item.AcceptedAt.HasValue ? "Accepted"
+                    : item.RevokedAt.HasValue ? "Revoked"
+                    : item.ExpiresAt <= now ? "Expired"
+                    : "Pending",
+                inviters.GetValueOrDefault(item.InvitedByUserId, string.Empty),
+                item.CreatedAt,
+                item.ExpiresAt))
+            .ToArray();
     }
 
     public async Task<InvitationOperationResult> CreateAsync(
@@ -101,6 +139,7 @@ public sealed class InstitutionInvitationManagementService : IInstitutionInvitat
         return new(InvitationOperationStatus.Success, invitation.Id, invitation.Email,
             invitation.ExpiresAt, Token: null, EmailDelivered: false, EmailQueued: true);
     }
+
     public async Task<InvitationOperationStatus> RevokeAsync(
         Guid institutionId, Guid invitationId, CancellationToken cancellationToken)
     {

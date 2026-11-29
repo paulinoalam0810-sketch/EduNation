@@ -314,6 +314,45 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
         try
         {
             using var ownerClient = _factory.CreateAuthenticatedClient("Owner", ActiveInstitutionId);
+            using (var memberListResponse = await ownerClient.GetAsync($"/api/institutions/{ActiveInstitutionId}/users"))
+            {
+                var memberListBody = await memberListResponse.Content.ReadAsStringAsync();
+                Assert.True(memberListResponse.StatusCode == HttpStatusCode.OK, memberListBody);
+                using var memberListJson = JsonDocument.Parse(await memberListResponse.Content.ReadAsStringAsync());
+                var listedTarget = memberListJson.RootElement.EnumerateArray()
+                    .Single(item => item.GetProperty("userId").GetString() == targetUser.Id);
+                Assert.Equal(targetEmail, listedTarget.GetProperty("email").GetString());
+                Assert.Equal("Active", listedTarget.GetProperty("status").GetString());
+                Assert.Contains(listedTarget.GetProperty("roles").EnumerateArray(),
+                    item => item.GetString() == "Student");
+            }
+
+            var invitationEmail = $"invite-{Guid.NewGuid():N}@edunation.test";
+            using var invitationResponse = await ownerClient.PostAsJsonAsync(
+                $"/api/institutions/{ActiveInstitutionId}/invitations",
+                new { Email = invitationEmail, RoleId = teacherRole.Id });
+            Assert.Equal(HttpStatusCode.Created, invitationResponse.StatusCode);
+            using var invitationJson = JsonDocument.Parse(await invitationResponse.Content.ReadAsStringAsync());
+            var invitationId = invitationJson.RootElement.GetProperty("id").GetGuid();
+            Assert.True(invitationJson.RootElement.GetProperty("emailQueued").GetBoolean());
+
+            using (var invitationsResponse = await ownerClient.GetAsync(
+                $"/api/institutions/{ActiveInstitutionId}/invitations"))
+            {
+                var invitationsBody = await invitationsResponse.Content.ReadAsStringAsync();
+                Assert.True(invitationsResponse.StatusCode == HttpStatusCode.OK, invitationsBody);
+                using var invitationsJson = JsonDocument.Parse(await invitationsResponse.Content.ReadAsStringAsync());
+                var listedInvitation = invitationsJson.RootElement.EnumerateArray()
+                    .Single(item => item.GetProperty("id").GetGuid() == invitationId);
+                Assert.Equal(invitationEmail.ToUpperInvariant(), listedInvitation.GetProperty("email").GetString());
+                Assert.Equal("Pending", listedInvitation.GetProperty("status").GetString());
+            }
+
+            using (var revokeInvitationResponse = await ownerClient.DeleteAsync(
+                $"/api/institutions/{ActiveInstitutionId}/invitations/{invitationId}"))
+            {
+                Assert.Equal(HttpStatusCode.NoContent, revokeInvitationResponse.StatusCode);
+            }
             var memberRoute = $"/api/institutions/{ActiveInstitutionId}/members/{targetUser.Id}";
 
             using (var rolesResponse = await ownerClient.GetAsync($"{memberRoute}/roles"))
@@ -411,6 +450,11 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
                 $"{selfRoute}/roles", new { RoleIds = new[] { teacherRole.Id } }))
             {
                 Assert.Equal(HttpStatusCode.Conflict, removeLastOwnerRoleResponse.StatusCode);
+            }
+            using (var keepOwnerRoleResponse = await ownerClient.PutAsJsonAsync(
+                $"{selfRoute}/roles", new { RoleIds = new[] { ownerRole.Id } }))
+            {
+                Assert.Equal(HttpStatusCode.NoContent, keepOwnerRoleResponse.StatusCode);
             }
         }
         finally

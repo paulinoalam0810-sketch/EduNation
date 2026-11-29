@@ -96,10 +96,62 @@ async function completeMfaSetupAndLogin(
   await expectWithRateLimitWait(page.getByRole('heading', { name: /bienvenido a edunation/i })).toBeVisible()
 }
 
+async function verifyInstitutionMemberAdministration(page: Page) {
+  await page.getByRole('link', { name: 'Miembros y accesos' }).click()
+  await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
+
+  const studentEmail = 'student@edunation.test'
+  const studentRow = page.getByRole('row', { name: new RegExp(studentEmail, 'i') })
+  await expect(studentRow).toBeVisible()
+
+  await studentRow.getByRole('button', { name: `Administrar roles de ${studentEmail}` }).click()
+  const studentRole = page.locator('.institution-role-option').filter({ hasText: 'Student' }).locator('input')
+  const teacherRole = page.locator('.institution-role-option').filter({ hasText: 'Teacher' }).locator('input')
+  await expect(studentRole).toBeChecked()
+  await teacherRole.check()
+  await studentRole.uncheck()
+  await page.getByRole('button', { name: 'Guardar roles' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(studentRow).toContainText('Teacher')
+
+  await studentRow.getByRole('button', { name: `Administrar roles de ${studentEmail}` }).click()
+  const restoreStudentRole = page.locator('.institution-role-option').filter({ hasText: 'Student' }).locator('input')
+  const removeTeacherRole = page.locator('.institution-role-option').filter({ hasText: 'Teacher' }).locator('input')
+  await restoreStudentRole.check()
+  await removeTeacherRole.uncheck()
+  await page.getByRole('button', { name: 'Guardar roles' }).click()
+  await expect(studentRow).toContainText('Student')
+
+  page.once('dialog', dialog => dialog.accept())
+  await studentRow.getByRole('button', { name: `Suspender ${studentEmail}` }).click()
+  await expect(studentRow).toContainText('Suspendido')
+
+  page.once('dialog', dialog => dialog.accept())
+  await studentRow.getByRole('button', { name: `Reactivar ${studentEmail}` }).click()
+  await expect(studentRow).toContainText('Activo')
+
+  const invitationEmail = `brave-e2e-${Date.now()}@edunation.test`
+  await page.getByLabel('Correo electrónico').fill(invitationEmail)
+  await page.getByLabel('Rol institucional').selectOption({ label: 'Teacher' })
+  await page.getByRole('button', { name: 'Crear invitación' }).click()
+  await expectWithRateLimitWait(page.getByRole('status')).toContainText('Invitación creada')
+  const invitationRow = page.getByRole('row', { name: new RegExp(invitationEmail, 'i') })
+  await expect(invitationRow).toContainText('Pendiente')
+
+  page.once('dialog', dialog => dialog.accept())
+  await invitationRow.getByRole('button', { name: `Revocar invitación a ${invitationEmail}` }).click()
+  await expect(invitationRow).toContainText('Revocada')
+}
+
 for (const account of administrativeAccounts) {
   test(`exige MFA y permite acceder con la cuenta de ${account.title}`, async ({ page }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(300_000)
     await installAuthRateLimitRetry(page)
     await completeMfaSetupAndLogin(page, account.email, account.requiresInstitution)
+
+    if (account.email === 'owner@edunation.test') {
+      await verifyInstitutionMemberAdministration(page)
+    }
   })
 }

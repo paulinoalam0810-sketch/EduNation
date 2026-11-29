@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.Abstractions.Tenancy;
+using EduNation.Application.Institutions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -9,7 +10,6 @@ namespace EduNation.API.Controllers;
 
 [ApiController]
 [Route("api/institutions/{institutionId:guid}/invitations")]
-[EnableRateLimiting("auth")]
 [Authorize]
 public sealed class InstitutionInvitationsController : ControllerBase
 {
@@ -27,13 +27,23 @@ public sealed class InstitutionInvitationsController : ControllerBase
         _configuration = configuration;
     }
 
+    [HttpGet]
+    [Authorize(Policy = "Permission:institution.members.read")]
+    public async Task<IActionResult> GetInvitations(Guid institutionId, CancellationToken cancellationToken)
+    {
+        if (_tenantContext.InstitutionId != institutionId) return Forbid();
+        return Ok(await _invitations.GetPendingAsync(institutionId, cancellationToken));
+    }
+
     [HttpPost]
+    [EnableRateLimiting("invitation")]
     [Authorize(Policy = "Permission:institution.members.manage")]
     public Task<IActionResult> CreateInvitation(
         Guid institutionId, [FromBody] CreateInvitationRequest request, CancellationToken cancellationToken)
         => CreateInvitationCore(institutionId, request, cancellationToken);
 
     [HttpPost("owner")]
+    [EnableRateLimiting("invitation")]
     [Authorize(Roles = "SuperAdmin")]
     public Task<IActionResult> CreateInitialOwnerInvitation(
         Guid institutionId, [FromBody] CreateInvitationRequest request, CancellationToken cancellationToken)
@@ -80,6 +90,7 @@ public sealed class InstitutionInvitationsController : ControllerBase
     }
 
     [HttpPost("~/api/invitations/accept")]
+    [EnableRateLimiting("invitation")]
     [AllowAnonymous]
     public async Task<IActionResult> AcceptInvitation(
         [FromQuery] Guid institutionId, [FromBody] AcceptInvitationRequest request,

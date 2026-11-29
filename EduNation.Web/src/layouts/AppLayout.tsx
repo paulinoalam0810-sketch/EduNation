@@ -113,7 +113,9 @@ export function AppLayout() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
+          {(user?.roles.includes("Owner") || user?.roles.includes("Admin") || user?.roles.includes("SuperAdmin") || user?.institutionRole === "Owner" || user?.institutionRole === "Admin") && <NavLink to="/institution/members" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
+            <Users size={18} /><span>Miembros y accesos</span>
+          </NavLink>}          <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
             <Settings2 size={18} /><span>Configuración</span>
           </NavLink>
           <div className="sidebar-help"><div className="help-icon"><BookOpen size={17} /></div><div><strong>¿Necesitas ayuda?</strong><span>Explora la guía de EduNation</span></div></div>

@@ -65,9 +65,6 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
                 && role.IsActive && requestedIds.Contains(role.Id))
             .ToListAsync(cancellationToken);
         if (roles.Count != requestedIds.Count) return MemberManagementStatus.InvalidRoles;
-        if (roles.Any(role => role.NormalizedName == "OWNER") && !isSuperAdmin)
-            return MemberManagementStatus.OwnerAssignmentRequiresSuperAdmin;
-
         var current = await _db.UserInstitutionRoles
             .Where(item => item.UserId == userId && item.InstitutionId == institutionId)
             .ToListAsync(cancellationToken);
@@ -79,6 +76,9 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
                 && role.NormalizedName == "OWNER"
             select role.Id).AnyAsync(cancellationToken);
         var willBeOwner = roles.Any(role => role.NormalizedName == "OWNER");
+
+        if (willBeOwner && !currentlyOwner && !isSuperAdmin)
+            return MemberManagementStatus.OwnerAssignmentRequiresSuperAdmin;
 
         if (currentlyOwner && !willBeOwner && await CountActiveOwnersAsync(institutionId, cancellationToken) <= 1)
             return MemberManagementStatus.LastOwner;
