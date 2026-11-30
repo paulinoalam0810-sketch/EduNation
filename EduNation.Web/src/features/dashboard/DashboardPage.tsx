@@ -1,119 +1,160 @@
-﻿import { Link } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth-context'
+import { apiRequest } from '../../services/api'
 import { AcademicPortalPage } from './AcademicPortalPage'
 import {
-  ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck2,
-  GraduationCap, MoreHorizontal, Plus, Users, UserRound,
+  ArrowRight, BookOpen, CalendarCheck2, GraduationCap, Plus, Users, UserRound,
 } from 'lucide-react'
 
-const stats = [
-  { label: 'Estudiantes activos', value: '1,284', change: '+8.2%', note: 'vs. período anterior', icon: Users, tone: 'blue' },
-  { label: 'Docentes', value: '68', change: '+2.4%', note: 'vs. período anterior', icon: UserRound, tone: 'violet' },
-  { label: 'Secciones activas', value: '42', change: '+4.1%', note: 'vs. período anterior', icon: BookOpen, tone: 'teal' },
-  { label: 'Asistencia de hoy', value: '94.6%', change: '-1.2%', note: 'vs. ayer', icon: CalendarCheck2, tone: 'amber' },
-]
+type AcademicPeriod = {
+  id: string
+  name: string
+  code: string
+  startDate: string
+  endDate: string
+  isActive: boolean
+}
 
-const activities = [
-  { initials: 'MR', color: 'lavender', title: 'Nueva matrícula registrada', detail: 'María Rodríguez · 2do de Secundaria', time: 'Hace 12 min' },
-  { initials: 'JC', color: 'mint', title: 'Asistencia completada', detail: 'Juan Carlos Pérez · Matemáticas', time: 'Hace 38 min' },
-  { initials: 'AL', color: 'peach', title: 'Calificaciones publicadas', detail: 'Ana López · Ciencias Naturales', time: 'Hace 1 h' },
-]
+type AcademicOverview = {
+  academicPeriodId: string
+  activeCourseSections: number
+  activeEnrollments: number
+  activeStudents: number
+  enrollmentsWithPublishedGrades: number
+  enrollmentsPendingGrades: number
+  averageResult: number | null
+  highestResult: number | null
+  lowestResult: number | null
+}
+
+type AttendanceOverview = {
+  academicPeriodId: string
+  activeCourseSections: number
+  activeEnrollments: number
+  totalAttendanceRecords: number
+  present: number
+  absent: number
+  late: number
+  excused: number
+  attendanceRate: number | null
+}
 
 export function DashboardPage() {
   const { user } = useAuth()
   const portalRole = user?.institutionRole ?? user?.roles.find(role => ['Student', 'Teacher', 'Guardian'].includes(role))
+  const isPersonalPortal = portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Guardian'
+
+  const periodsQuery = useQuery({
+    queryKey: ['dashboard', 'academic-periods'],
+    queryFn: () => apiRequest<AcademicPeriod[]>('/academic-periods'),
+    enabled: !!user && !isPersonalPortal,
+  })
+
+  const activePeriod = useMemo(
+    () => periodsQuery.data?.filter(period => period.isActive)
+      .sort((left, right) => right.startDate.localeCompare(left.startDate))[0] ?? null,
+    [periodsQuery.data],
+  )
+
+  const overviewQuery = useQuery({
+    queryKey: ['dashboard', 'overview', activePeriod?.id],
+    queryFn: async () => {
+      const [academic, attendance] = await Promise.all([
+        apiRequest<AcademicOverview>(`/reports/academic-periods/${activePeriod!.id}/academic`),
+        apiRequest<AttendanceOverview>(`/reports/academic-periods/${activePeriod!.id}/attendance`),
+      ])
+      return { academic, attendance }
+    },
+    enabled: !!activePeriod && !isPersonalPortal,
+  })
+
   if (portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Guardian') {
     return <AcademicPortalPage role={portalRole} />
   }
+
+  const overview = overviewQuery.data
+  const academic = overview?.academic
+  const attendance = overview?.attendance
+  const attendanceTotal = attendance ? attendance.present + attendance.absent + attendance.late : 0
+  const presentShare = attendanceTotal ? attendance!.present / attendanceTotal * 100 : 0
+  const lateShare = attendanceTotal ? attendance!.late / attendanceTotal * 100 : 0
+  const absentStart = presentShare + lateShare
+
+  const stats = [
+    { label: 'Estudiantes activos', value: academic ? academic.activeStudents.toLocaleString() : '—', note: 'Con matrícula en el período', icon: Users, tone: 'blue' },
+    { label: 'Matrículas activas', value: academic ? academic.activeEnrollments.toLocaleString() : '—', note: 'En secciones activas', icon: UserRound, tone: 'violet' },
+    { label: 'Secciones activas', value: academic ? academic.activeCourseSections.toLocaleString() : '—', note: 'Del período académico', icon: BookOpen, tone: 'teal' },
+    { label: 'Promedio académico', value: academic?.averageResult == null ? '—' : `${academic.averageResult.toFixed(1)}%`, note: 'Calificaciones publicadas', icon: GraduationCap, tone: 'amber' },
+  ]
 
   return (
     <div className="dashboard-page">
       <section className="welcome-row">
         <div>
-          <p className="eyebrow">VISTA PRELIMINAR · DATOS DE DEMOSTRACIÓN</p>
+          <p className="eyebrow">RESUMEN INSTITUCIONAL</p>
           <h1>¡Bienvenido a EduNation! <span>✦</span></h1>
-          <p className="welcome-subtitle">Aquí tienes el resumen de lo que ocurre en tu institución.</p>
+          <p className="welcome-subtitle">{activePeriod ? `Indicadores reales de ${activePeriod.name}.` : 'Administra la actividad académica de tu institución desde un solo lugar.'}</p>
         </div>
         <Link className="primary-button" to="/students"><Plus size={17} /> Nueva matrícula</Link>
       </section>
 
-      <section className="stats-grid" aria-label="Resumen institucional">
-        {stats.map(({ label, value, change, note, icon: Icon, tone }) => (
-          <article className="stat-card" key={label}>
-            <div className="stat-card-top"><span>{label}</span><div className={'stat-icon stat-icon-' + tone}><Icon size={19} /></div></div>
-            <div className="stat-value">{value}</div>
-            <div className="stat-foot">
-              <span className={change.startsWith('-') ? 'change-negative' : 'change-positive'}>
-                {change.startsWith('-') ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />}{change}
-              </span>
-              <span>{note}</span>
-            </div>
-          </article>
-        ))}
-      </section>
+      {periodsQuery.isPending && <div className="students-state">Cargando períodos académicos…</div>}
+      {periodsQuery.error && <p className="students-error" role="alert">{periodsQuery.error.message}</p>}
+      {!periodsQuery.isPending && !periodsQuery.error && !activePeriod && <div className="students-empty"><div><CalendarCheck2 size={22} /></div><strong>No hay un período académico activo</strong><p>Activa o crea un período académico para ver los indicadores institucionales.</p><Link className="primary-button" to="/academics">Configurar período académico <ArrowRight size={15} /></Link></div>}
+      {overviewQuery.isPending && <div className="students-state">Cargando indicadores del período…</div>}
+      {overviewQuery.error && <p className="students-error" role="alert">{overviewQuery.error.message}</p>}
 
-      <section className="dashboard-grid">
-        <article className="panel attendance-panel">
-          <div className="panel-heading">
-            <div><h2>Asistencia general</h2><p>Resumen de asistencia de hoy</p></div>
-            <button className="more-button" aria-label="Más opciones"><MoreHorizontal size={20} /></button>
-          </div>
-          <div className="attendance-summary">
-            <div className="attendance-ring"><div><strong>94.6%</strong><span>Presentes</span></div></div>
-            <div className="attendance-legend">
-              <div><i className="legend-present" /><span>Presentes</span><strong>1,215</strong></div>
-              <div><i className="legend-absent" /><span>Ausentes</span><strong>52</strong></div>
-              <div><i className="legend-late" /><span>Tardanzas</span><strong>17</strong></div>
-            </div>
-          </div>
-          <div className="panel-footer"><span>Última actualización: hace 5 minutos</span><Link to="/attendance">Ver asistencia <ArrowRight size={14} /></Link></div>
-        </article>
+      {overview && <>
+        <section className="stats-grid" aria-label="Resumen institucional">
+          {stats.map(({ label, value, note, icon: Icon, tone }) => (
+            <article className="stat-card" key={label}>
+              <div className="stat-card-top"><span>{label}</span><div className={'stat-icon stat-icon-' + tone}><Icon size={19} /></div></div>
+              <div className="stat-value">{value}</div>
+              <div className="stat-foot"><span>{note}</span></div>
+            </article>
+          ))}
+        </section>
 
-        <article className="panel calendar-panel">
-          <div className="panel-heading">
-            <div><h2>Próximas actividades</h2><p>Agenda institucional de demostración</p></div>
-            <Link className="text-action" to="/academics">Ver calendario <ArrowRight size={14} /></Link>
-          </div>
-          <div className="event-list">
-            <div className="event-item"><div className="event-date"><strong>30</strong><span>NOV</span></div><div className="event-info"><strong>Evaluaciones del primer ciclo</strong><span>08:00 AM · Todas las secciones</span></div><span className="event-tag event-tag-blue">Académico</span></div>
-            <div className="event-item"><div className="event-date"><strong>02</strong><span>DIC</span></div><div className="event-info"><strong>Reunión de padres y tutores</strong><span>09:30 AM · Salón de actos</span></div><span className="event-tag event-tag-violet">Comunidad</span></div>
-            <div className="event-item"><div className="event-date"><strong>05</strong><span>DIC</span></div><div className="event-info"><strong>Cierre de calificaciones</strong><span>04:00 PM · Docentes</span></div><span className="event-tag event-tag-amber">Académico</span></div>
-          </div>
-        </article>
-
-        <article className="panel activity-panel">
-          <div className="panel-heading">
-            <div><h2>Actividad reciente</h2><p>Últimos movimientos de demostración</p></div>
-            <button className="more-button" aria-label="Más opciones"><MoreHorizontal size={20} /></button>
-          </div>
-          <div className="activity-list">
-            {activities.map((item) => (
-              <div className="activity-item" key={item.title}>
-                <div className={'activity-avatar avatar-' + item.color}>{item.initials}</div>
-                <div className="activity-info"><strong>{item.title}</strong><span>{item.detail}</span></div>
-                <time>{item.time}</time>
+        <section className="dashboard-grid dashboard-grid-live">
+          <article className="panel attendance-panel">
+            <div className="panel-heading"><div><h2>Asistencia del período</h2><p>{activePeriod?.name}</p></div></div>
+            <div className="attendance-summary">
+              <div className="attendance-ring" style={{ background: `conic-gradient(#62bda7 0 ${presentShare}%, #f0bd75 ${presentShare}% ${absentStart}%, #e7a18c ${absentStart}% 100%)` }}>
+                <div><strong>{attendance?.attendanceRate == null ? '—' : `${attendance.attendanceRate.toFixed(1)}%`}</strong><span>Asistencia</span></div>
               </div>
-            ))}
-          </div>
-          <div className="panel-footer"><span>Actividad de ejemplo</span><Link to="/students">Ver estudiantes <ArrowRight size={14} /></Link></div>
-        </article>
+              <div className="attendance-legend">
+                <div><i className="legend-present" /><span>Presentes</span><strong>{attendance?.present.toLocaleString() ?? '—'}</strong></div>
+                <div><i className="legend-absent" /><span>Ausentes</span><strong>{attendance?.absent.toLocaleString() ?? '—'}</strong></div>
+                <div><i className="legend-late" /><span>Tardanzas</span><strong>{attendance?.late.toLocaleString() ?? '—'}</strong></div>
+                <div><i className="legend-excused" /><span>Justificadas</span><strong>{attendance?.excused.toLocaleString() ?? '—'}</strong></div>
+              </div>
+            </div>
+            <div className="panel-footer"><span>{attendance?.totalAttendanceRecords.toLocaleString() ?? 0} registros contabilizados</span><Link to="/attendance">Ver asistencia <ArrowRight size={14} /></Link></div>
+          </article>
 
-        <article className="quick-actions-panel">
-          <div>
-            <div className="quick-actions-icon"><GraduationCap size={22} /></div>
-            <h2>Todo listo para comenzar</h2>
-            <p>Accede rápidamente a las tareas más comunes de tu institución.</p>
-          </div>
-          <Link to="/students"><Users size={17} /><span>Gestionar estudiantes</span><ArrowRight size={15} /></Link>
-          <Link to="/academics"><BookOpen size={17} /><span>Organizar período académico</span><ArrowRight size={15} /></Link>
-          <Link to="/attendance"><CalendarCheck2 size={17} /><span>Registrar asistencia</span><ArrowRight size={15} /></Link>
-        </article>
+          <article className="panel academic-performance-panel">
+            <div className="panel-heading"><div><h2>Rendimiento académico</h2><p>Resultados publicados del período</p></div></div>
+            <div className="performance-average"><strong>{academic?.averageResult == null ? '—' : `${academic.averageResult.toFixed(1)}%`}</strong><span>Promedio general</span></div>
+            <div className="performance-range">
+              <div><span>Resultado más alto</span><strong>{academic?.highestResult == null ? '—' : `${academic.highestResult.toFixed(1)}%`}</strong></div>
+              <div><span>Resultado más bajo</span><strong>{academic?.lowestResult == null ? '—' : `${academic.lowestResult.toFixed(1)}%`}</strong></div>
+            </div>
+            <div className="performance-pending"><span>Matrículas con calificaciones pendientes</span><strong>{academic?.enrollmentsPendingGrades.toLocaleString() ?? 0}</strong></div>
+            <div className="panel-footer"><span>{academic?.enrollmentsWithPublishedGrades.toLocaleString() ?? 0} matrículas con notas publicadas</span><Link to="/grades">Ver calificaciones <ArrowRight size={14} /></Link></div>
+          </article>
+        </section>
+      </>}
+
+      <section className="quick-actions-panel">
+        <div><div className="quick-actions-icon"><GraduationCap size={22} /></div><h2>Accesos rápidos</h2><p>Continúa con las tareas habituales de tu institución.</p></div>
+        <Link to="/students"><Users size={17} /><span>Gestionar estudiantes</span><ArrowRight size={15} /></Link>
+        <Link to="/academics"><BookOpen size={17} /><span>Organizar período académico</span><ArrowRight size={15} /></Link>
+        <Link to="/attendance"><CalendarCheck2 size={17} /><span>Registrar asistencia</span><ArrowRight size={15} /></Link>
       </section>
 
-      <footer className="dashboard-footer">
-        <span>© 2026 EduNation. Gestión educativa inteligente.</span>
-        <span>Construido para impulsar la educación.</span>
-      </footer>
+      <footer className="dashboard-footer"><span>© 2026 EduNation. Gestión educativa inteligente.</span><span>Construido para impulsar la educación.</span></footer>
     </div>
   )
 }

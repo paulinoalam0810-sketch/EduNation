@@ -11,7 +11,7 @@ import { DashboardPage } from './features/dashboard/DashboardPage'
 afterEach(() => vi.unstubAllGlobals())
 
 const dashboardAuth: AuthContextValue = {
-  user: null,
+  user: { id: 'admin-user', email: 'admin@example.test', roles: ['InstitutionAdmin'], institutionId: 'institution-1', institutionRole: 'Admin' },
   isLoading: false,
   signIn: vi.fn() as AuthContextValue['signIn'],
   completeLogin: vi.fn(),
@@ -19,18 +19,57 @@ const dashboardAuth: AuthContextValue = {
   signOut: vi.fn(),
 }
 
+function stubDashboardApi() {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith('/academic-periods')) {
+      return new Response(JSON.stringify([{ id: 'period-1', name: '2026-2027', code: '26-27', startDate: '2026-09-01', endDate: '2027-06-30', isActive: true }]), { status: 200 })
+    }
+    if (url.endsWith('/academic')) {
+      return new Response(JSON.stringify({
+        academicPeriodId: 'period-1', activeCourseSections: 42, activeEnrollments: 1320,
+        activeStudents: 1284, enrollmentsWithPublishedGrades: 1200, enrollmentsPendingGrades: 120,
+        averageResult: 91.4, highestResult: 99.5, lowestResult: 62.0,
+      }), { status: 200 })
+    }
+    if (url.endsWith('/attendance')) {
+      return new Response(JSON.stringify({
+        academicPeriodId: 'period-1', activeCourseSections: 42, activeEnrollments: 1320,
+        totalAttendanceRecords: 1284, present: 1215, absent: 52, late: 17, excused: 8, attendanceRate: 94.6,
+      }), { status: 200 })
+    }
+    return new Response(null, { status: 404 })
+  }))
+}
+
+function renderDashboard(auth = dashboardAuth) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={auth}>
+        <MemoryRouter><DashboardPage /></MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  )
+}
+
 describe('EduNation dashboard', () => {
-  it('renders the demo summary and main sections', () => {
-    render(<AuthContext.Provider value={dashboardAuth}><MemoryRouter><DashboardPage /></MemoryRouter></AuthContext.Provider>)
+  it('renders real institutional indicators from the active academic period', async () => {
+    stubDashboardApi()
+    renderDashboard()
     expect(screen.getByRole('heading', { name: /bienvenido a edunation/i })).toBeInTheDocument()
-    expect(screen.getByText('Estudiantes activos')).toBeInTheDocument()
-    expect(screen.getByText('Asistencia general')).toBeInTheDocument()
-    expect(screen.getByText('Actividad reciente')).toBeInTheDocument()
-    expect(screen.getByText(/datos de demostración/i)).toBeInTheDocument()
+    expect(await screen.findByText('1,284')).toBeInTheDocument()
+    expect(screen.getByText('42')).toBeInTheDocument()
+    expect(screen.getAllByText('91.4%')).toHaveLength(2)
+    expect(screen.getByText('94.6%')).toBeInTheDocument()
+    expect(screen.getByText('Asistencia del período')).toBeInTheDocument()
+    expect(screen.queryByText(/datos de demostración/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('Actividad reciente')).not.toBeInTheDocument()
   })
 
   it('links to the students module', () => {
-    render(<AuthContext.Provider value={dashboardAuth}><MemoryRouter><DashboardPage /></MemoryRouter></AuthContext.Provider>)
+    stubDashboardApi()
+    renderDashboard()
     expect(screen.getByRole('link', { name: /gestionar estudiantes/i })).toHaveAttribute('href', '/students')
   })
 
@@ -45,7 +84,7 @@ describe('EduNation dashboard', () => {
         return new Response(JSON.stringify([{ id: 'section-1', code: 'MAT-1', name: 'Sección A', course: 'Matemáticas', academicPeriodId: 'period-1' }]), { status: 200 })
       }
       if (url.endsWith('/results')) {
-        return new Response(JSON.stringify({ weightedScore: 91.5, totalWeight: 40, gradesCount: 2 }), { status: 200 })
+        return new Response(JSON.stringify({ weightedScore: 91.5, totalWeight: 40, gradesCount: 2, evaluations: [] }), { status: 200 })
       }
       if (url.endsWith('/attendance')) {
         return new Response(JSON.stringify({ totalRecords: 8, presentCount: 7, absentCount: 1, lateCount: 0, excusedCount: 0, attendanceRate: 87.5 }), { status: 200 })
@@ -70,7 +109,6 @@ describe('EduNation authentication routing', () => {
     expect(screen.getByLabelText('Contraseña')).toBeInTheDocument()
   })
 })
-
 
 describe('EduNation login form', () => {
   it('keeps invalid credentials on the credential step', async () => {

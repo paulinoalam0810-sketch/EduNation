@@ -215,3 +215,5 @@ Required application configuration:
 The Data Protection key ring is essential: losing it makes queued payloads undecryptable. Back it up securely and share it across all instances. Keep the key-ring directory outside source control and outside disposable deployment storage.
 
 Apply the AddEmailOutbox migration using the dedicated migration principal/connection before deploying the API. Then run scripts/Configure-ApplicationSqlLogin.ps1 against the target database to grant the runtime principal access to EmailOutboxMessages. The queue is an application-wide operational table (not covered by institution RLS); its payload is encrypted and it is not exposed through tenant-facing API endpoints.
+
+El panel institucional obtiene sus indicadores del período académico activo mediante los reportes de matrícula, rendimiento y asistencia. No utiliza cifras de demostración; cuando no existe un período activo, solicita configurarlo antes de mostrar estadísticas.
