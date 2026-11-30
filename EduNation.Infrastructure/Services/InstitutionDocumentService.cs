@@ -21,12 +21,13 @@ public sealed class InstitutionDocumentService
     };
     private readonly ApplicationDbContext _db;
     private readonly IInstitutionDocumentStorage _storage;
+    private readonly IDocumentMalwareScanner _malwareScanner;
     private readonly ITenantContext _tenant;
     private readonly UserManager<IdentityUser> _users;
 
     public InstitutionDocumentService(ApplicationDbContext db, IInstitutionDocumentStorage storage,
-        ITenantContext tenant, UserManager<IdentityUser> users)
-        => (_db, _storage, _tenant, _users) = (db, storage, tenant, users);
+        IDocumentMalwareScanner malwareScanner, ITenantContext tenant, UserManager<IdentityUser> users)
+        => (_db, _storage, _malwareScanner, _tenant, _users) = (db, storage, malwareScanner, tenant, users);
 
     public async Task<IReadOnlyList<InstitutionDocumentItem>> GetInstitutionDocumentsAsync(
         Guid? studentId, Guid? teacherId, string? category, CancellationToken ct)
@@ -64,6 +65,7 @@ public sealed class InstitutionDocumentService
         var institutionId = RequireTenant();
         var actor = RequireActor();
         ValidateUpload(request);
+        await _malwareScanner.ScanAsync(request.Content, ct);
         if (request.StudentId.HasValue && !await _db.Students.AnyAsync(x => x.Id == request.StudentId.Value && x.IsActive, ct))
             throw new KeyNotFoundException("Student not found in the active institution.");
         if (request.TeacherId.HasValue && !await _db.Teachers.AnyAsync(x => x.Id == request.TeacherId.Value && x.IsActive, ct))

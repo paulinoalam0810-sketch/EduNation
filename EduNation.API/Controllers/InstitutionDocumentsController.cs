@@ -1,3 +1,4 @@
+using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.Documents;
 using EduNation.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -57,7 +58,9 @@ public sealed class InstitutionDocumentsController : ControllerBase
                 form.File.ContentType, stream.ToArray()), ct);
             return CreatedAtAction(nameof(Download), new { id = item.Id }, item);
         }
+        catch (DocumentMalwareDetectedException ex) { return UnprocessableEntity(new { error = ex.Message }); }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+        catch (IOException) { return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "El servicio de análisis de seguridad no está disponible. Inténtalo más tarde." }); }
         catch (KeyNotFoundException ex) { return NotFound(new { error = ex.Message }); }
     }
 

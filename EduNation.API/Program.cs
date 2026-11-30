@@ -1,3 +1,4 @@
+using Amazon.S3;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authorization;
@@ -40,6 +41,57 @@ var builder = WebApplication.CreateBuilder(args);
 
 var isProduction = builder.Environment.IsProduction();
 var isTesting = builder.Environment.IsEnvironment("Testing");
+
+var documentStorageProvider = builder.Configuration["Documents:StorageProvider"] ?? "Local";
+var malwareScanningProvider = builder.Configuration["Documents:MalwareScanning:Provider"]
+    ?? (builder.Environment.IsDevelopment() || isTesting ? "Disabled" : string.Empty);
+
+if (isProduction && !string.Equals(documentStorageProvider, "S3", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Production requires a private S3-compatible document storage provider.");
+if (isProduction && !string.Equals(malwareScanningProvider, "ClamAV", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Production requires ClamAV malware scanning; document uploads cannot run without it.");
+
+if (string.Equals(documentStorageProvider, "S3", StringComparison.OrdinalIgnoreCase))
+{
+    var endpoint = builder.Configuration["Documents:S3:ServiceUrl"];
+    var bucket = builder.Configuration["Documents:S3:Bucket"];
+    var accessKey = builder.Configuration["Documents:S3:AccessKey"];
+    var secretKey = builder.Configuration["Documents:S3:SecretKey"];
+    var region = builder.Configuration["Documents:S3:Region"] ?? "auto";
+    if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var s3Uri)
+        || s3Uri.Scheme != Uri.UriSchemeHttps
+        || string.IsNullOrWhiteSpace(bucket)
+        || string.IsNullOrWhiteSpace(accessKey)
+        || string.IsNullOrWhiteSpace(secretKey))
+        throw new InvalidOperationException("S3-compatible storage requires an HTTPS endpoint, bucket, access key and secret key from configuration.");
+
+    builder.Services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(accessKey, secretKey, new AmazonS3Config
+    {
+        ServiceURL = endpoint,
+        ForcePathStyle = true,
+        AuthenticationRegion = region
+    }));
+}
+else if (!string.Equals(documentStorageProvider, "Local", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("Documents:StorageProvider must be Local or S3.");
+}
+
+if (string.Equals(malwareScanningProvider, "ClamAV", StringComparison.OrdinalIgnoreCase))
+{
+    if (string.IsNullOrWhiteSpace(builder.Configuration["Documents:MalwareScanning:ClamAv:Host"]))
+        throw new InvalidOperationException("ClamAV host is required when malware scanning is enabled.");
+    builder.Services.AddSingleton<IDocumentMalwareScanner, ClamAvDocumentMalwareScanner>();
+}
+else if ((builder.Environment.IsDevelopment() || isTesting)
+    && string.Equals(malwareScanningProvider, "Disabled", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IDocumentMalwareScanner, UnscannedDocumentMalwareScanner>();
+}
+else
+{
+    throw new InvalidOperationException("Malware scanning must use ClamAV outside Development and Testing.");
+}
 
 var configuredDataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
 if (isProduction && string.IsNullOrWhiteSpace(configuredDataProtectionKeysPath))
@@ -343,7 +395,10 @@ builder.Services.AddScoped<ISuperAdminBootstrapService, SuperAdminBootstrapServi
 builder.Services.AddScoped<IInstitutionInvitationManagementService, InstitutionInvitationManagementService>();
 builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddScoped<IInstitutionNotificationService, InstitutionNotificationService>();
-builder.Services.AddSingleton<IInstitutionDocumentStorage, EncryptedLocalInstitutionDocumentStorage>();
+if (string.Equals(documentStorageProvider, "S3", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddSingleton<IInstitutionDocumentStorage, S3InstitutionDocumentStorage>();
+else
+    builder.Services.AddSingleton<IInstitutionDocumentStorage, EncryptedLocalInstitutionDocumentStorage>();
 builder.Services.AddScoped<InstitutionDocumentService>();
 builder.Services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<IDataProtectionProvider>()
     .CreateProtector(EmailOutboxProcessor.DataProtectionPurpose));
