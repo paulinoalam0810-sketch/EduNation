@@ -16,25 +16,7 @@ jobs:
   backend:
     name: Backend tests (.NET 10 + SQL Server 2022)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      # Disposable credentials for this isolated CI service container only.
-      SQLSERVER_SA_PASSWORD: CI_EduNation_Sql_2026!Password
-    services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          ACCEPT_EULA: Y
-          MSSQL_PID: Developer
-          MSSQL_SA_PASSWORD: CI_EduNation_Sql_2026!Password
-        ports:
-          - 1433:1433
-        options: >-
-          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 30
-          --health-start-period 45s
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -52,30 +34,56 @@ jobs:
           dotnet tool install --global dotnet-ef --version 10.0.14
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
-      - name: Apply database migrations to SQL Server
-        env:
-          EDUNATION_SQLSERVER_MIGRATION_CONNECTION: Server=localhost,1433;Initial Catalog=EduNation;User ID=sa;Password=${{ env.SQLSERVER_SA_PASSWORD }};Encrypt=True;TrustServerCertificate=True
-        run: dotnet ef database update --project EduNation.Infrastructure --startup-project EduNation.API
-
-      - name: Generate ephemeral application SQL password
+      - name: Generate disposable SQL Server credentials
         shell: bash
         run: |
-          app_password="$(openssl rand -hex 24)Aa1!"
+          sa_password="$(openssl rand -hex 32)Aa1!"
+          app_password="$(openssl rand -hex 24)Bb2!"
+          echo "::add-mask::$sa_password"
           echo "::add-mask::$app_password"
-          echo "EDUNATION_SQLSERVER_APP_TEST_PASSWORD=$app_password" >> "$GITHUB_ENV"
+          {
+            echo "SQLSERVER_SA_PASSWORD=$sa_password"
+            echo "EDUNATION_SQLSERVER_APP_TEST_PASSWORD=$app_password"
+          } >> "$GITHUB_ENV"
+
+      - name: Start disposable SQL Server 2022 container
+        shell: bash
+        run: |
+          docker run --detach \
+            --name edunation-sqlserver \
+            --publish 1433:1433 \
+            --env ACCEPT_EULA=Y \
+            --env MSSQL_PID=Developer \
+            --env MSSQL_SA_PASSWORD="$SQLSERVER_SA_PASSWORD" \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+          for attempt in {1..60}; do
+            if docker exec edunation-sqlserver \
+              /opt/mssql-tools18/bin/sqlcmd \
+              -S localhost -U sa -P "$SQLSERVER_SA_PASSWORD" -C -b -Q "SELECT 1" \
+              >/dev/null 2>&1; then
+              echo "SQL Server is ready."
+              exit 0
+            fi
+            sleep 5
+          done
+
+          docker logs edunation-sqlserver
+          echo "SQL Server did not become ready within five minutes."
+          exit 1
+
+      - name: Apply database migrations to SQL Server
+        shell: bash
+        run: |
+          export EDUNATION_SQLSERVER_MIGRATION_CONNECTION="Server=localhost,1433;Initial Catalog=EduNation;User ID=sa;Password=$SQLSERVER_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
+          dotnet ef database update --project EduNation.Infrastructure --startup-project EduNation.API
 
       - name: Configure least-privilege SQL application principal
         shell: bash
         run: |
-          container_id="$(docker ps --filter "ancestor=mcr.microsoft.com/mssql/server:2022-latest" --format '{{.ID}}' | head -n 1)"
-          if [ -z "$container_id" ]; then
-            echo "SQL Server service container was not found."
-            exit 1
-          fi
+          docker cp scripts/Configure-ApplicationSqlLogin.sql edunation-sqlserver:/tmp/Configure-ApplicationSqlLogin.sql
 
-          docker cp scripts/Configure-ApplicationSqlLogin.sql "$container_id:/tmp/Configure-ApplicationSqlLogin.sql"
-
-          docker exec "$container_id" /opt/mssql-tools18/bin/sqlcmd \
+          docker exec edunation-sqlserver /opt/mssql-tools18/bin/sqlcmd \
             -S localhost \
             -U sa \
             -P "$SQLSERVER_SA_PASSWORD" \
@@ -94,6 +102,11 @@ jobs:
           export EDUNATION_SQLSERVER_ADMIN_TEST_CONNECTION="$EDUNATION_SQLSERVER_SESSION_CONTEXT_TEST_CONNECTION"
 
           dotnet test EduNation.slnx --no-restore -m:1 /p:BuildInParallel=false --verbosity minimal
+
+      - name: Stop disposable SQL Server container
+        if: always()
+        shell: bash
+        run: docker rm --force edunation-sqlserver 2>/dev/null || true
 
   frontend:
     name: Frontend checks (Node 24)
