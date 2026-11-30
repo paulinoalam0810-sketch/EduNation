@@ -7,9 +7,9 @@ EduNation is a multi-tenant education-management platform for schools and other 
 The repository currently includes:
 - Multi-institution identity, memberships, active-institution roles, permissions, invitations and tenant isolation.
 - Student, teacher, guardian and institution administration.
-- Academic periods, courses, campuses, education levels, subjects, course sections and enrollments.
+- Academic periods, courses, campuses, education levels, subjects, course sections, weekly class schedules and enrollments.
 - Attendance sessions and records, evaluations, grades, publication and academic reports.
-- Student, teacher and guardian portals, including approved guardian-student relationships.
+- Student, teacher and guardian portals, including approved guardian-student relationships and role-scoped weekly schedules.
 - Audit history, email outbox and institution-scoped financial settings, fee concepts, charges, adjustments, payments, receipts and statements.
 
 Do not describe future HR/payroll, library, transport, inventory, subscriptions, custom domains or production hosting as implemented until their code, tests and operational setup exist.
