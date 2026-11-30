@@ -91,8 +91,13 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
         var foreignSection = new CourseSection(course.Id, period.Id, otherTeacher.Id, "SELF-" + Guid.NewGuid().ToString("N")[..8],
             "Another student's section", 30);
         foreignSection.AssignInstitutionSubject(institutionSubject.Id);
+        var assignedSection = new CourseSection(course.Id, period.Id, teacher.Id, "SELF-" + Guid.NewGuid().ToString("N")[..8],
+            "Assigned to current teacher", 30);
+        assignedSection.AssignInstitutionSubject(institutionSubject.Id);
         var enrollment = new Enrollment(student.Id, section.Id);
+        var assignedEnrollment = new Enrollment(student.Id, assignedSection.Id);
         var foreignEnrollment = new Enrollment(otherStudent.Id, foreignSection.Id);
+        var evaluation = new Evaluation(assignedSection.Id, "Assigned evaluation", null, 100, 100, today);
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -103,8 +108,9 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
         db.Courses.Add(course);
         db.SubjectCatalogItems.Add(catalogSubject);
         db.InstitutionSubjects.Add(institutionSubject);
-        db.CourseSections.AddRange(section, foreignSection);
-        db.Enrollments.AddRange(enrollment, foreignEnrollment);
+        db.CourseSections.AddRange(section, foreignSection, assignedSection);
+        db.Enrollments.AddRange(enrollment, foreignEnrollment, assignedEnrollment);
+        db.Evaluations.Add(evaluation);
         var guardianLink = new StudentGuardian(student.Id, guardian.Id, "Parent");
         db.StudentGuardians.Add(guardianLink);
         await db.SaveChangesAsync();
@@ -120,14 +126,14 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             Assert.Equal(HttpStatusCode.OK, attendanceReportResponse.StatusCode);
 
             using var academicReport = JsonDocument.Parse(await academicReportResponse.Content.ReadAsStringAsync());
-            Assert.Equal(2, academicReport.RootElement.GetProperty("activeCourseSections").GetInt32());
-            Assert.Equal(2, academicReport.RootElement.GetProperty("activeEnrollments").GetInt32());
+            Assert.Equal(3, academicReport.RootElement.GetProperty("activeCourseSections").GetInt32());
+            Assert.Equal(3, academicReport.RootElement.GetProperty("activeEnrollments").GetInt32());
             Assert.Equal(2, academicReport.RootElement.GetProperty("activeStudents").GetInt32());
-            Assert.Equal(2, academicReport.RootElement.GetProperty("enrollmentsPendingGrades").GetInt32());
+            Assert.Equal(3, academicReport.RootElement.GetProperty("enrollmentsPendingGrades").GetInt32());
 
             using var attendanceReport = JsonDocument.Parse(await attendanceReportResponse.Content.ReadAsStringAsync());
-            Assert.Equal(2, attendanceReport.RootElement.GetProperty("activeCourseSections").GetInt32());
-            Assert.Equal(2, attendanceReport.RootElement.GetProperty("activeEnrollments").GetInt32());
+            Assert.Equal(3, attendanceReport.RootElement.GetProperty("activeCourseSections").GetInt32());
+            Assert.Equal(3, attendanceReport.RootElement.GetProperty("activeEnrollments").GetInt32());
             Assert.Equal(0, attendanceReport.RootElement.GetProperty("totalAttendanceRecords").GetInt32());
             Assert.Equal(JsonValueKind.Null, attendanceReport.RootElement.GetProperty("attendanceRate").ValueKind);
         }
@@ -184,7 +190,8 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
                     $"/api/my-academic/guardian/students/{student.Id}/sections/{section.Id}/results");
                 Assert.Equal(HttpStatusCode.OK, approvedSections.StatusCode);
                 using var sectionList = JsonDocument.Parse(await approvedSections.Content.ReadAsStringAsync());
-                Assert.Equal(section.Id.ToString(), sectionList.RootElement[0].GetProperty("id").GetString());
+                Assert.Contains(sectionList.RootElement.EnumerateArray(), item =>
+                    item.GetProperty("id").GetString() == section.Id.ToString());
                 Assert.Equal(HttpStatusCode.OK, approvedResult.StatusCode);
             }
 
@@ -200,10 +207,27 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
                 using var unassignedGrade = await teacherClient.PostAsync(
                     $"/api/my-academic/teacher/sections/{section.Id}/grades",
                     new StringContent("{}", Encoding.UTF8, "application/json"));
+                using var assignedRoster = await teacherClient.GetAsync(
+                    $"/api/my-academic/teacher/sections/{assignedSection.Id}/roster");
+                using var assignedEvaluations = await teacherClient.GetAsync(
+                    $"/api/my-academic/teacher/sections/{assignedSection.Id}/evaluations");
+                using var assignedAttendance = await teacherClient.PostAsync(
+                    $"/api/my-academic/teacher/sections/{assignedSection.Id}/attendance",
+                    new StringContent(JsonSerializer.Serialize(new { enrollmentId = assignedEnrollment.Id, date = today.ToString("yyyy-MM-dd"), status = 0 }), Encoding.UTF8, "application/json"));
+                using var assignedGrade = await teacherClient.PostAsync(
+                    $"/api/my-academic/teacher/sections/{assignedSection.Id}/grades",
+                    new StringContent(JsonSerializer.Serialize(new { evaluationId = evaluation.Id, enrollmentId = assignedEnrollment.Id, score = 87.5m, comments = "Test" }), Encoding.UTF8, "application/json"));
                 Assert.Equal(HttpStatusCode.OK, sections.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, unassignedReport.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, unassignedAttendance.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, unassignedGrade.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, assignedRoster.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, assignedEvaluations.StatusCode);
+                Assert.Equal(HttpStatusCode.Created, assignedAttendance.StatusCode);
+                Assert.Equal(HttpStatusCode.Created, assignedGrade.StatusCode);
+                using var roster = JsonDocument.Parse(await assignedRoster.Content.ReadAsStringAsync());
+                Assert.Single(roster.RootElement.EnumerateArray());
+                Assert.Equal(assignedEnrollment.Id.ToString(), roster.RootElement[0].GetProperty("enrollmentId").GetString());
             }
         }
         finally

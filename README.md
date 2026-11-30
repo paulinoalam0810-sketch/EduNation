@@ -158,8 +158,12 @@ La identidad se resuelve mediante el correo confirmado de la cuenta y la institu
 ### Docentes
 - `GET /api/my-academic/teacher/sections`: secciones asignadas al docente autenticado.
 - `GET /api/my-academic/teacher/sections/{courseSectionId}/report`: reporte académico y de asistencia de una sección asignada.
-- `POST /api/my-academic/teacher/sections/{courseSectionId}/attendance`: registra asistencia en una sección asignada y requiere `attendance.manage`.
-- `POST /api/my-academic/teacher/sections/{courseSectionId}/grades`: registra calificaciones en una sección asignada y requiere `grades.manage`.
+- `GET /api/my-academic/teacher/sections/{courseSectionId}/roster`: lista de matrículas activas y estudiantes de una sección asignada.
+- `GET /api/my-academic/teacher/sections/{courseSectionId}/evaluations`: evaluaciones de una sección asignada.
+- `POST /api/my-academic/teacher/sections/{courseSectionId}/attendance`: registra asistencia únicamente para matrículas activas de una sección asignada.
+- `POST /api/my-academic/teacher/sections/{courseSectionId}/grades`: registra calificaciones únicamente para evaluaciones y matrículas activas de una sección asignada.
+
+Las rutas docentes de autoservicio delimitan el acceso por la asignación vigente de la sección. Los endpoints institucionales generales de asistencia y calificaciones siguen bloqueados para los perfiles docentes, estudiantes y tutores.
 
 ### Tutores
 - `GET /api/my-academic/guardian/students`: estudiantes vinculados mediante una relación aprobada.

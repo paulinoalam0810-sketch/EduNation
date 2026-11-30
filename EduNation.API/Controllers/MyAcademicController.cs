@@ -24,6 +24,7 @@ public sealed class MyAcademicController : ControllerBase
     private readonly GetCourseSectionAttendanceSummaryUseCase _sectionAttendance;
     private readonly CreateAttendanceUseCase _createAttendance;
     private readonly CreateGradeUseCase _createGrade;
+    private readonly GetEvaluationsByCourseSectionUseCase _sectionEvaluations;
 
     public MyAcademicController(
         IMyAcademicRepository repository,
@@ -32,7 +33,8 @@ public sealed class MyAcademicController : ControllerBase
         GetCourseSectionAcademicReportUseCase sectionReport,
         GetCourseSectionAttendanceSummaryUseCase sectionAttendance,
         CreateAttendanceUseCase createAttendance,
-        CreateGradeUseCase createGrade)
+        CreateGradeUseCase createGrade,
+        GetEvaluationsByCourseSectionUseCase sectionEvaluations)
     {
         _repository = repository;
         _studentResults = studentResults;
@@ -41,6 +43,7 @@ public sealed class MyAcademicController : ControllerBase
         _sectionAttendance = sectionAttendance;
         _createAttendance = createAttendance;
         _createGrade = createGrade;
+        _sectionEvaluations = sectionEvaluations;
     }
 
     [HttpGet("student/sections")]
@@ -93,6 +96,18 @@ public sealed class MyAcademicController : ControllerBase
         return Ok(sections);
     }
 
+    [HttpGet("teacher/sections/{courseSectionId:guid}/roster")]
+    public async Task<IActionResult> GetMySectionRoster(Guid courseSectionId, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Teacher")) return Forbid();
+        var teacher = await FindTeacherAsync(cancellationToken);
+        if (teacher is null) return NotFound();
+        if (!await IsAssignedSectionAsync(teacher.Id, courseSectionId, cancellationToken))
+            return NotFound();
+        // The teacher's active section assignment is the scope boundary for this self-service route.
+        return Ok(await _repository.GetActiveSectionRosterAsync(courseSectionId, cancellationToken));
+    }
+
     [HttpGet("teacher/sections/{courseSectionId:guid}/report")]
     public async Task<IActionResult> GetMySectionReport(Guid courseSectionId, CancellationToken cancellationToken)
     {
@@ -103,13 +118,21 @@ public sealed class MyAcademicController : ControllerBase
         var assigned = await _repository.IsAssignedActiveSectionAsync(teacher.Id, courseSectionId, cancellationToken);
         if (!assigned) return NotFound();
 
-        if (!await HasPermissionAsync("grades.read", cancellationToken)
-            || !await HasPermissionAsync("attendance.read", cancellationToken))
-            return Forbid();
-
         var grades = await _sectionReport.ExecuteAsync(courseSectionId, cancellationToken);
         var attendance = await _sectionAttendance.ExecuteAsync(courseSectionId, cancellationToken);
         return Ok(new { grades, attendance });
+    }
+
+    [HttpGet("teacher/sections/{courseSectionId:guid}/evaluations")]
+    public async Task<IActionResult> GetMySectionEvaluations(Guid courseSectionId, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Teacher")) return Forbid();
+        var teacher = await FindTeacherAsync(cancellationToken);
+        if (teacher is null) return NotFound();
+        if (!await IsAssignedSectionAsync(teacher.Id, courseSectionId, cancellationToken))
+            return NotFound();
+
+        return Ok(await _sectionEvaluations.ExecuteAsync(courseSectionId, cancellationToken));
     }
 
     [HttpPost("teacher/sections/{courseSectionId:guid}/attendance")]
@@ -121,9 +144,6 @@ public sealed class MyAcademicController : ControllerBase
         if (teacher is null) return NotFound();
         if (!await IsAssignedSectionAsync(teacher.Id, courseSectionId, cancellationToken))
             return NotFound();
-        if (!await HasPermissionAsync("attendance.manage", cancellationToken))
-            return Forbid();
-
         var enrollmentMatches = await _repository.HasActiveEnrollmentInSectionAsync(
             request.EnrollmentId, courseSectionId, cancellationToken);
         if (!enrollmentMatches) return NotFound();
@@ -141,9 +161,6 @@ public sealed class MyAcademicController : ControllerBase
         if (teacher is null) return NotFound();
         if (!await IsAssignedSectionAsync(teacher.Id, courseSectionId, cancellationToken))
             return NotFound();
-        if (!await HasPermissionAsync("grades.manage", cancellationToken))
-            return Forbid();
-
         var evaluationMatches = await _repository.HasActiveEvaluationInSectionAsync(request.EvaluationId, courseSectionId, cancellationToken);
         var enrollmentMatches = await _repository.HasActiveEnrollmentInSectionAsync(
             request.EnrollmentId, courseSectionId, cancellationToken);
@@ -238,16 +255,6 @@ public sealed class MyAcademicController : ControllerBase
     private Task<bool> IsAssignedSectionAsync(
         Guid teacherId, Guid courseSectionId, CancellationToken cancellationToken)
         => _repository.IsAssignedActiveSectionAsync(teacherId, courseSectionId, cancellationToken);
-
-    private async Task<bool> HasPermissionAsync(string permissionCode, CancellationToken cancellationToken)
-    {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var institutionValue = User.FindFirstValue("institution_id");
-        if (string.IsNullOrWhiteSpace(userId) || !Guid.TryParse(institutionValue, out var institutionId))
-            return false;
-
-        return await _repository.HasPermissionAsync(userId, institutionId, permissionCode, cancellationToken);
-    }
 
     private string? CurrentEmail()
     {

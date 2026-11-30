@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Activity, BookOpen, CalendarCheck2, GraduationCap, Users } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Activity, BookOpen, CalendarCheck2, GraduationCap, Users, Save } from 'lucide-react'
 import { apiRequest } from '../../services/api'
 
 type Section = { id: string; code: string; name: string | null; course: string; academicPeriodId: string }
@@ -9,6 +9,8 @@ type LinkedStudent = { id: string; firstName: string; lastName: string; relation
 type StudentResult = { weightedScore: number | null; totalWeight: number; gradesCount: number }
 type Attendance = { totalRecords: number; presentCount: number; absentCount: number; lateCount: number; excusedCount: number; attendanceRate: number | null }
 type TeacherReport = { grades: { activeStudentCount: number; studentsWithPublishedGrades: number; studentsPendingGrades: number; classAverage: number | null }; attendance: Attendance }
+type RosterStudent = { enrollmentId: string; studentId: string; firstName: string; lastName: string }
+type TeacherEvaluation = { id: string; name: string; maxScore: number; weight: number; evaluationDate: string; isActive: boolean; isPublished: boolean }
 
 type Props = { role: 'Student' | 'Teacher' | 'Guardian' }
 
@@ -23,6 +25,13 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
 export function AcademicPortalPage({ role }: Props) {
   const [studentId, setStudentId] = useState('')
   const [sectionId, setSectionId] = useState('')
+  const [teacherSectionId, setTeacherSectionId] = useState('')
+  const [evaluationId, setEvaluationId] = useState('')
+  const [enrollmentId, setEnrollmentId] = useState('')
+  const [score, setScore] = useState('')
+  const [gradeComments, setGradeComments] = useState('')
+  const [attendanceDate, setAttendanceDate] = useState('')
+  const queryClient = useQueryClient()
 
   const studentSectionsQ = useQuery({
     queryKey: ['my-academic', 'student', 'sections'],
@@ -72,22 +81,45 @@ export function AcademicPortalPage({ role }: Props) {
     queryKey: ['my-academic', 'teacher', 'reports', teacherSectionsQ.data?.map(section => section.id).join('|')],
     queryFn: async () => {
       const sections = teacherSectionsQ.data ?? []
-      return Promise.all(sections.map(async section => ({
-        section,
-        report: await apiRequest<TeacherReport>(`/my-academic/teacher/sections/${section.id}/report`),
-      })))
+      return Promise.all(sections.map(async section => {
+        const base = `/my-academic/teacher/sections/${section.id}`
+        const [report, roster, evaluations] = await Promise.all([
+          apiRequest<TeacherReport>(base + '/report'),
+          apiRequest<RosterStudent[]>(base + '/roster'),
+          apiRequest<TeacherEvaluation[]>(base + '/evaluations'),
+        ])
+        return { section, report, roster, evaluations }
+      }))
     },
     enabled: role === 'Teacher' && !!teacherSectionsQ.data,
   })
 
   const linkedStudent = guardianStudents.find(student => student.id === activeStudentId)
+  const activeTeacherReport = teacherReportsQ.data?.find(item => item.section.id === teacherSectionId)
+  const attendanceMutation = useMutation({
+    mutationFn: (input: { courseSectionId: string; enrollmentId: string; date: string; status: number }) =>
+      apiRequest(`/my-academic/teacher/sections/${input.courseSectionId}/attendance`, {
+        method: 'POST', body: JSON.stringify({ enrollmentId: input.enrollmentId, date: input.date, status: input.status }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-academic', 'teacher'] }),
+  })
+  const gradeMutation = useMutation({
+    mutationFn: (input: { courseSectionId: string; enrollmentId: string; evaluationId: string; score: number; comments: string | null }) =>
+      apiRequest(`/my-academic/teacher/sections/${input.courseSectionId}/grades`, {
+        method: 'POST', body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      setScore(''); setGradeComments('')
+      queryClient.invalidateQueries({ queryKey: ['my-academic', 'teacher'] })
+    },
+  })
   const isLoading = role === 'Student' ? studentSectionsQ.isPending
     : role === 'Teacher' ? teacherSectionsQ.isPending
       : guardianStudentsQ.isPending || (!!activeStudentId && guardianSectionsQ.isPending)
   const error = studentSectionsQ.error || teacherSectionsQ.error || guardianStudentsQ.error || guardianSectionsQ.error || resultsQ.error || attendanceQ.error || teacherReportsQ.error
 
   const title = role === 'Student' ? 'Mi espacio académico' : role === 'Teacher' ? 'Mi espacio docente' : 'Portal de familias'
-  const subtitle = role === 'Student' ? 'Consulta tus asignaturas, resultados y asistencia.' : role === 'Teacher' ? 'Revisa tus secciones asignadas y el avance académico de tus grupos.' : 'Da seguimiento a la actividad académica de los estudiantes vinculados a tu cuenta.'
+  const subtitle = role === 'Student' ? 'Consulta tus asignaturas, resultados y asistencia.' : role === 'Teacher' ? 'Consulta tus secciones, registra asistencia y captura calificaciones.' : 'Da seguimiento a la actividad académica de los estudiantes vinculados a tu cuenta.'
 
   return <div className="students-page academic-portal">
     <section className="students-heading">
@@ -109,8 +141,10 @@ export function AcademicPortalPage({ role }: Props) {
     </>}
 
     {role === 'Teacher' && !isLoading && !error && <>
-      {teacherSectionsQ.data?.length ? <div className="portal-report-list">{(teacherReportsQ.data ?? []).map(({ section, report }) => <section className="students-form-panel" key={section.id}><div className="students-form-heading"><div><h2><SectionLabel section={section} /></h2><p>{section.code} · Capacidad {section.capacity}</p></div><span className="student-status student-status-active">Asignada</span></div><div className="stats-grid portal-inline-stats"><Metric label="Estudiantes activos" value={String(report.grades.activeStudentCount)} /><Metric label="Promedio del grupo" value={report.grades.classAverage == null ? '—' : `${report.grades.classAverage.toFixed(1)}%`} /><Metric label="Pendientes de notas" value={String(report.grades.studentsPendingGrades)} /><Metric label="Asistencia" value={report.attendance.attendanceRate == null ? '—' : `${report.attendance.attendanceRate.toFixed(1)}%`} /></div></section>)}</div> : <div className="students-empty"><div><Users size={22} /></div><strong>No tienes secciones asignadas</strong><p>Cuando la institución te asigne una sección, aparecerá en este espacio.</p></div>}
+      {teacherSectionsQ.data?.length ? <div className="portal-report-list">{(teacherReportsQ.data ?? []).map(({ section, report, roster }) => <section className="students-form-panel" key={section.id}><div className="students-form-heading"><div><h2><SectionLabel section={section} /></h2><p>{section.code} · Capacidad {section.capacity}</p></div><span className="student-status student-status-active">Asignada</span></div><div className="stats-grid portal-inline-stats"><Metric label="Estudiantes activos" value={String(report.grades.activeStudentCount)} /><Metric label="Promedio del grupo" value={report.grades.classAverage == null ? '—' : `${report.grades.classAverage.toFixed(1)}%`} /><Metric label="Pendientes de notas" value={String(report.grades.studentsPendingGrades)} /><Metric label="Asistencia" value={report.attendance.attendanceRate == null ? '—' : `${report.attendance.attendanceRate.toFixed(1)}%`} /></div><div className="portal-teacher-tools"><div className="students-form-heading"><div><h3>Lista de estudiantes ({roster.length})</h3><p>Registra la asistencia directamente desde tu sección.</p></div><button type="button" className="secondary-button" onClick={() => { setTeacherSectionId(section.id); setEvaluationId(''); setEnrollmentId('') }}>Gestionar notas</button></div><label className="portal-date-field">Fecha de asistencia<input type="date" value={attendanceDate} onChange={event => setAttendanceDate(event.target.value)} /></label><div className="portal-roster">{roster.map(student => <div className="portal-roster-row" key={student.enrollmentId}><span>{student.firstName} {student.lastName}</span><div className="portal-attendance-actions">{['Presente', 'Ausente', 'Tarde', 'Justificado'].map((label, status) => <button key={label} type="button" disabled={attendanceMutation.isPending || !attendanceDate} onClick={() => attendanceMutation.mutate({ courseSectionId: section.id, enrollmentId: student.enrollmentId, date: attendanceDate, status })}>{label}</button>)}</div></div>)}</div></div></section>)}</div> : <div className="students-empty"><div><Users size={22} /></div><strong>No tienes secciones asignadas</strong><p>Cuando la institución te asigne una sección, aparecerá en este espacio.</p></div>}
       {teacherReportsQ.isPending && teacherSectionsQ.data?.length ? <div className="students-state">Cargando reportes de tus secciones…</div> : null}
+      {activeTeacherReport && <section className="students-form-panel"><div className="students-form-heading"><div><h2>Registrar calificaciones</h2><p><SectionLabel section={activeTeacherReport.section} /> · Solo evaluaciones de esta sección</p></div></div>{activeTeacherReport.evaluations.filter(item => item.isActive).length ? <form className="portal-grade-form" onSubmit={event => { event.preventDefault(); if (evaluationId && enrollmentId && score !== '') gradeMutation.mutate({ courseSectionId: activeTeacherReport.section.id, evaluationId, enrollmentId, score: Number(score), comments: gradeComments || null }) }}><label>Evaluación<select required value={evaluationId} onChange={event => setEvaluationId(event.target.value)}><option value="">Selecciona una evaluación</option>{activeTeacherReport.evaluations.filter(item => item.isActive).map(item => <option key={item.id} value={item.id}>{item.name} · Máximo {item.maxScore}</option>)}</select></label><label>Estudiante<select required value={enrollmentId} onChange={event => setEnrollmentId(event.target.value)}><option value="">Selecciona un estudiante</option>{activeTeacherReport.roster.map(student => <option key={student.enrollmentId} value={student.enrollmentId}>{student.firstName} {student.lastName}</option>)}</select></label><label>Calificación<input required type="number" min="0" max={activeTeacherReport.evaluations.find(item => item.id === evaluationId)?.maxScore ?? 100} step="0.01" value={score} onChange={event => setScore(event.target.value)} /></label><label>Comentario (opcional)<input value={gradeComments} onChange={event => setGradeComments(event.target.value)} maxLength={500} /></label><button className="primary-button" type="submit" disabled={gradeMutation.isPending || !evaluationId || !enrollmentId || score === ''}><Save size={16} /> Guardar calificación</button></form> : <p className="students-state">Esta sección aún no tiene evaluaciones activas. Solicita que se creen desde la administración académica.</p>}{gradeMutation.error && <p className="students-error" role="alert">{gradeMutation.error instanceof Error ? gradeMutation.error.message : 'No fue posible guardar la calificación.'}</p>}</section>}
+      {attendanceMutation.error && <p className="students-error" role="alert">{attendanceMutation.error instanceof Error ? attendanceMutation.error.message : 'No fue posible registrar la asistencia.'}</p>}
     </>}
 
     {role === 'Guardian' && !isLoading && !error && <>

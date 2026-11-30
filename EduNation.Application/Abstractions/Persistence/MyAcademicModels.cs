@@ -8,3 +8,6 @@ public sealed record MyAcademicTeacherSectionSummary(
 
 public sealed record MyAcademicGuardianStudentSummary(
     Guid Id, string FirstName, string LastName, string Relationship, bool IsPrimary);
+
+public sealed record MyAcademicRosterStudentSummary(
+    Guid EnrollmentId, Guid StudentId, string FirstName, string LastName);

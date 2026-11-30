@@ -45,6 +45,18 @@ public sealed class MyAcademicRepository : IMyAcademicRepository
                 section.Id, section.Code, section.Name, course.Name, section.AcademicPeriodId, section.Capacity))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<MyAcademicRosterStudentSummary>> GetActiveSectionRosterAsync(
+        Guid courseSectionId, CancellationToken cancellationToken)
+        => await (
+            from enrollment in _db.Enrollments.AsNoTracking()
+            join student in _db.Students.AsNoTracking() on enrollment.StudentId equals student.Id
+            where enrollment.CourseSectionId == courseSectionId
+                && enrollment.Status == EnrollmentStatus.Active && student.IsActive
+            orderby student.LastName, student.FirstName
+            select new MyAcademicRosterStudentSummary(
+                enrollment.Id, student.Id, student.FirstName, student.LastName))
+            .ToListAsync(cancellationToken);
+
     public Task<bool> HasActiveEnrollmentAsync(
         Guid studentId, Guid courseSectionId, CancellationToken cancellationToken)
         => _db.Enrollments.AnyAsync(item =>
@@ -85,17 +97,4 @@ public sealed class MyAcademicRepository : IMyAcademicRepository
             item.GuardianId == guardianId && item.StudentId == studentId && item.IsApproved,
             cancellationToken);
 
-    public Task<bool> HasPermissionAsync(
-        string userId, Guid institutionId, string permissionCode, CancellationToken cancellationToken)
-        => (
-            from assignment in _db.UserInstitutionRoles
-            join role in _db.InstitutionRoles on assignment.InstitutionRoleId equals role.Id
-            join rolePermission in _db.InstitutionRolePermissions on role.Id equals rolePermission.InstitutionRoleId
-            where assignment.UserId == userId
-                && assignment.InstitutionId == institutionId
-                && role.InstitutionId == institutionId
-                && role.IsActive
-                && rolePermission.InstitutionId == institutionId
-                && rolePermission.PermissionCode == permissionCode
-            select role.Id).AnyAsync(cancellationToken);
 }
