@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace EduNation.Application.Tests.Integration;
@@ -145,9 +145,9 @@ public sealed class SqlServerApplicationPrincipalTests
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'UPDATE'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'DELETE'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'ALTER'),
-                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments.DeletedAt', 'COLUMN', 'UPDATE'),
-                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments.DeletedByUserId', 'COLUMN', 'UPDATE'),
-                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments.StorageKey', 'COLUMN', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'UPDATE', 'DeletedAt', 'COLUMN'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'UPDATE', 'DeletedByUserId', 'COLUMN'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'UPDATE', 'StorageKey', 'COLUMN'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'SELECT'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'INSERT'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'UPDATE'),
