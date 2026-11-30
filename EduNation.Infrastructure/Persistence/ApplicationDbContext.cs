@@ -150,7 +150,7 @@ namespace EduNation.Infrastructure.Persistence
         {
             var entries = ChangeTracker.Entries()
                 .Where(entry => entry.Entity is not AuditLog
-                    && (IsAcademicEntity(entry.Entity) || entry.Entity is UserInstitution)
+                    && (IsAcademicEntity(entry.Entity) || entry.Entity is UserInstitution || entry.Entity is Institution)
                     && entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
                 .ToList();
             if (entries.Count == 0) return;
@@ -161,6 +161,10 @@ namespace EduNation.Infrastructure.Persistence
                 {
                     var institutionProperty = entry.Property("InstitutionId");
                     institutionId = (Guid?)(institutionProperty.CurrentValue ?? institutionProperty.OriginalValue);
+                }
+                else if (entry.Entity is Institution institution)
+                {
+                    institutionId = institution.Id;
                 }
                 if (!institutionId.HasValue)
                     throw new InvalidOperationException("A valid institutional context is required for audit logging.");

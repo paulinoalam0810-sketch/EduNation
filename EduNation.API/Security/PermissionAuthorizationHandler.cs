@@ -49,6 +49,25 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
         // They must not inherit institution-wide grade/attendance visibility from a broad role permission.
         var roles = context.User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var hasAdministrativeRole = roles.Overlaps(["Owner", "Admin", "Coordinator"]);
+        if (requirement.PermissionCode == "institution.settings.manage")
+        {
+            var isInstitutionAdministrator = await (
+                from assignment in _dbContext.UserInstitutionRoles
+                join role in _dbContext.InstitutionRoles on assignment.InstitutionRoleId equals role.Id
+                where assignment.UserId == userId
+                    && assignment.InstitutionId == institutionId
+                    && role.InstitutionId == institutionId
+                    && role.IsActive
+                    && (role.NormalizedName == "OWNER" || role.NormalizedName == "ADMIN")
+                select role.Id).AnyAsync();
+
+            if (isInstitutionAdministrator)
+            {
+                context.Succeed(requirement);
+                return;
+            }
+        }
+
         var hasRestrictedAcademicRole = roles.Overlaps(["Student", "Teacher", "Guardian"]);
         if (hasRestrictedAcademicRole && !hasAdministrativeRole
             && (requirement.PermissionCode is "grades.read" or "grades.manage" or "attendance.read" or "attendance.manage"))

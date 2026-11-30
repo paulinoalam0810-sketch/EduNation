@@ -16,6 +16,7 @@ public sealed class InstitutionRolesController : ControllerBase
     [
         "institution.members.read",
         "institution.members.manage",
+        "institution.settings.manage",
         "roles.read",
         "roles.manage",
         "audit.read"
@@ -169,6 +170,10 @@ public sealed class InstitutionRolesController : ControllerBase
         if (role.NormalizedName == "OWNER"
             && ProtectedOwnerPermissions.Any(code => !requested.Contains(code)))
             return Conflict(new { error = "Critical Owner permissions cannot be removed." });
+
+        if (role.NormalizedName == "ADMIN"
+            && !requested.Contains("institution.settings.manage"))
+            return Conflict(new { error = "Institution administrators must retain access to institutional settings." });
 
         if (role.IsSystem
             && (role.NormalizedName is "STUDENT" or "GUARDIAN")

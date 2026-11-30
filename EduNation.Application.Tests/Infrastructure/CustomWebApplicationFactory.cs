@@ -124,7 +124,7 @@ namespace EduNation.Application.Tests.Infrastructure
 
             var permissionCodes = new[]
             {
-                "institution.members.read", "institution.members.manage", "roles.read", "roles.manage",
+                "institution.members.read", "institution.members.manage", "institution.settings.manage", "roles.read", "roles.manage",
                 "students.read", "students.manage", "teachers.read", "teachers.manage",
                 "courses.read", "courses.manage", "enrollments.read", "enrollments.manage",
                 "attendance.read", "attendance.manage", "grades.read", "grades.manage",

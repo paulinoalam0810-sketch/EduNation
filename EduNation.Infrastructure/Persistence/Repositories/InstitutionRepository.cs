@@ -31,6 +31,23 @@ public sealed class InstitutionRepository : IInstitutionRepository
         => _db.Institutions.AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == institutionId && item.IsActive, cancellationToken);
 
+    public async Task<Institution?> UpdateProfileAsync(
+        Guid institutionId, string name, string? contactEmail, string? phone,
+        string? website, string? address, string? city, string? province, string? country,
+        CancellationToken cancellationToken)
+    {
+        if (_writableTenantContext.InstitutionId != institutionId)
+            return null;
+
+        var institution = await _db.Institutions
+            .FirstOrDefaultAsync(item => item.Id == institutionId && item.IsActive, cancellationToken);
+        if (institution is null) return null;
+
+        institution.UpdateProfile(name, contactEmail, phone, website, address, city, province, country);
+        await _db.SaveChangesAsync(cancellationToken);
+        return institution;
+    }
+
     public async Task<IReadOnlyList<InstitutionMemberSummary>?> GetUsersAsync(
         Guid institutionId,
         CancellationToken cancellationToken)

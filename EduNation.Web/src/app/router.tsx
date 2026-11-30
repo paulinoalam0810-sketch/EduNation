@@ -1,7 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { AppLayout } from '../layouts/AppLayout'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
-import { SectionPlaceholderPage } from '../features/dashboard/SectionPlaceholderPage'
 import { StudentsRoute } from '../features/students/StudentsRoute'
 import { TeachersRoute } from '../features/teachers/TeachersRoute'
 import { AcademicRoute } from '../features/academics/AcademicRoute'
@@ -13,6 +12,8 @@ import { GradesRoute } from '../features/grades/GradesRoute'
 import { LoginPage } from '../features/auth/LoginPage'
 import { AcceptInvitationPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage } from '../features/auth/AuthFlowPages'
 import { InstitutionMembersRoute } from '../features/institutions/InstitutionMembersRoute'
+import { InstitutionSettingsRoute } from '../features/institutions/InstitutionSettingsRoute'
+import { InstitutionRolesRoute } from '../features/institutions/InstitutionRolesRoute'
 import { ProtectedRoute } from './ProtectedRoute'
 
 export const router = createBrowserRouter([
@@ -36,8 +37,9 @@ export const router = createBrowserRouter([
           { path: 'enrollments', element: <EnrollmentsRoute /> },
           { path: 'attendance', element: <AttendanceRoute /> },
           { path: 'grades', element: <GradesRoute /> },
-          { path: 'institution', element: <SectionPlaceholderPage title="Institución" description="Configura la información y las preferencias institucionales." /> },
+          { path: 'institution', element: <InstitutionSettingsRoute /> },
           { path: 'institution/members', element: <InstitutionMembersRoute /> },
+          { path: 'institution/roles', element: <InstitutionRolesRoute /> },
         ],
       },
     ],

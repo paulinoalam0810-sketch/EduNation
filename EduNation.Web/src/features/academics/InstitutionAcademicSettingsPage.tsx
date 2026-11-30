@@ -31,24 +31,42 @@ export function InstitutionAcademicSettingsPage() {
     mutationFn: (input: CampusInput) => editingCampus ? updateCampus(editingCampus.id, input) : createCampus(input),
     onSuccess: async () => { await refresh('academic-campuses'); setEditingCampus(null); setMessage('Campus guardado correctamente.') },
   })
-  const campusDeactivate = useMutation({ mutationFn: deactivateCampus, onSuccess: () => refresh('academic-campuses') })
+  const campusDeactivate = useMutation({
+    mutationFn: deactivateCampus,
+    onSuccess: async () => { await refresh('academic-campuses'); setMessage('Campus desactivado correctamente.') },
+  })
   const levelCreate = useMutation({
     mutationFn: createInstitutionLevel,
     onSuccess: async () => { await refresh('institution-levels'); setMessage('Nivel agregado correctamente.') },
   })
-  const levelRename = useMutation({ mutationFn: ({ id, name }: { id: string; name: string }) => renameInstitutionLevel(id, name), onSuccess: () => refresh('institution-levels') })
-  const levelEnable = useMutation({ mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setInstitutionLevelEnabled(id, enabled), onSuccess: () => refresh('institution-levels') })
+  const levelRename = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => renameInstitutionLevel(id, name),
+    onSuccess: async () => { await refresh('institution-levels'); setMessage('Nombre del nivel actualizado.') },
+  })
+  const levelEnable = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setInstitutionLevelEnabled(id, enabled),
+    onSuccess: async () => { await refresh('institution-levels'); setMessage('Estado del nivel actualizado.') },
+  })
   const gradeSave = useMutation({
     mutationFn: ({ levelId, input }: { levelId: string; input: GradeInput }) => editingGrade ? updateEducationGrade(editingGrade.id, input) : createEducationGrade(levelId, input),
     onSuccess: async () => { await refresh('education-grades'); setEditingGrade(null); setMessage('Grado guardado correctamente.') },
   })
-  const gradeDeactivate = useMutation({ mutationFn: deactivateEducationGrade, onSuccess: () => refresh('education-grades') })
+  const gradeDeactivate = useMutation({
+    mutationFn: deactivateEducationGrade,
+    onSuccess: async () => { await refresh('education-grades'); setMessage('Grado desactivado correctamente.') },
+  })
   const subjectEnable = useMutation({
     mutationFn: ({ catalogId, name }: { catalogId: string; name: string }) => enableInstitutionSubject(catalogId, name),
-    onSuccess: () => refresh('institution-subjects'),
+    onSuccess: async () => { await refresh('institution-subjects'); setMessage('Asignatura habilitada para la institución.') },
   })
-  const subjectRename = useMutation({ mutationFn: ({ id, name }: { id: string; name: string }) => renameInstitutionSubject(id, name), onSuccess: () => refresh('institution-subjects') })
-  const subjectToggle = useMutation({ mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setInstitutionSubjectEnabled(id, enabled), onSuccess: () => refresh('institution-subjects') })
+  const subjectRename = useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => renameInstitutionSubject(id, name),
+    onSuccess: async () => { await refresh('institution-subjects'); setMessage('Nombre de la asignatura actualizado.') },
+  })
+  const subjectToggle = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setInstitutionSubjectEnabled(id, enabled),
+    onSuccess: async () => { await refresh('institution-subjects'); setMessage('Disponibilidad de la asignatura actualizada.') },
+  })
   const subjectRequest = useMutation({ mutationFn: ({ name, description }: { name: string; description: string | null }) => requestNewSubject(name, description), onSuccess: () => setMessage('Solicitud enviada para revisión del catálogo global.') })
 
   const campuses = campusesQ.data ?? []
@@ -58,8 +76,10 @@ export function InstitutionAcademicSettingsPage() {
   const catalog = catalogQ.data ?? []
   const grades = gradesQ.data ?? []
   const busy = [campusesQ, levelsQ, standardQ, catalogQ, institutionSubjectsQ].some((q) => q.isPending)
-  const error = [campusesQ, levelsQ, standardQ, catalogQ, institutionSubjectsQ].find((q) => q.isError)?.error
-    ?? campusSave.error ?? levelCreate.error ?? gradeSave.error ?? subjectEnable.error ?? subjectRequest.error
+  const error = [campusesQ, levelsQ, standardQ, catalogQ, institutionSubjectsQ, gradesQ].find((q) => q.isError)?.error
+    ?? campusSave.error ?? campusDeactivate.error ?? levelCreate.error ?? levelRename.error ?? levelEnable.error
+    ?? gradeSave.error ?? gradeDeactivate.error ?? subjectEnable.error ?? subjectRename.error
+    ?? subjectToggle.error ?? subjectRequest.error
 
   function submitCampus(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -123,7 +143,7 @@ export function InstitutionAcademicSettingsPage() {
               {levels.length ? <div className="students-table-wrap"><table className="students-table"><thead><tr><th>Nivel</th><th>Código</th><th>Tipo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{levels.map((level) => <tr key={level.id}><td><strong>{level.displayName}</strong></td><td>{level.code}</td><td>{level.isCustom ? 'Personalizado' : 'Estándar'}</td><td>{level.isEnabled ? 'Habilitado' : 'Deshabilitado'}</td><td><div className="student-row-actions"><button aria-label={'Renombrar ' + level.displayName} onClick={() => { const name = window.prompt('Nuevo nombre visible', level.displayName); if (name?.trim()) levelRename.mutate({ id: level.id, name: name.trim() }) }}><Pencil size={15} /></button><button onClick={() => levelEnable.mutate({ id: level.id, enabled: !level.isEnabled })}>{level.isEnabled ? 'Deshabilitar' : 'Habilitar'}</button><button onClick={() => setSelectedLevel(level.id)}>Ver grados</button></div></td></tr>)}</tbody></table></div> : <div className="students-empty"><strong>Aún no hay niveles configurados</strong></div>}
             </section>
             <section className="students-list-panel"><div className="students-list-toolbar"><div><h2>Grados</h2><p>Selecciona un nivel para administrar sus grados.</p></div><select aria-label="Nivel para grados" value={selectedLevel} onChange={(e) => { setSelectedLevel(e.target.value); setEditingGrade(null) }}><option value="">Selecciona un nivel</option>{levels.filter((l) => l.isEnabled).map((l) => <option key={l.id} value={l.id}>{l.displayName}</option>)}</select></div>
-              {selectedLevel && <><form className="students-form" onSubmit={submitGrade}><label>Código<input name="code" required defaultValue={editingGrade?.code ?? ''} placeholder="1RO" /></label><label>Nombre<input name="name" required defaultValue={editingGrade?.name ?? ''} placeholder="Primer grado" /></label><label>Orden<input name="sortOrder" type="number" min="1" required defaultValue={editingGrade?.sortOrder ?? grades.length + 1} /></label><div className="students-form-actions">{editingGrade && <button type="button" className="students-secondary-button" onClick={() => setEditingGrade(null)}>Cancelar</button>}<button className="primary-button">{editingGrade ? 'Guardar grado' : 'Agregar grado'}</button></div></form>
+              {selectedLevel && <><form key={editingGrade?.id ?? selectedLevel} className="students-form" onSubmit={submitGrade}><label>Código<input name="code" required defaultValue={editingGrade?.code ?? ''} placeholder="1RO" /></label><label>Nombre<input name="name" required defaultValue={editingGrade?.name ?? ''} placeholder="Primer grado" /></label><label>Orden<input name="sortOrder" type="number" min="1" required defaultValue={editingGrade?.sortOrder ?? grades.length + 1} /></label><div className="students-form-actions">{editingGrade && <button type="button" className="students-secondary-button" onClick={() => setEditingGrade(null)}>Cancelar</button>}<button className="primary-button">{editingGrade ? 'Guardar grado' : 'Agregar grado'}</button></div></form>
                 {gradesQ.isPending ? <div className="students-state">Cargando grados…</div> : grades.length ? <div className="students-table-wrap"><table className="students-table"><thead><tr><th>Grado</th><th>Código</th><th>Orden</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{grades.map((grade) => <tr key={grade.id}><td>{grade.name}</td><td>{grade.code}</td><td>{grade.sortOrder}</td><td>{grade.isActive ? 'Activo' : 'Inactivo'}</td><td><div className="student-row-actions"><button onClick={() => setEditingGrade(grade)} aria-label={'Editar ' + grade.name}><Pencil size={15} /></button>{grade.isActive && <button onClick={() => window.confirm('¿Desactivar este grado?') && gradeDeactivate.mutate(grade.id)} aria-label={'Desactivar ' + grade.name}><Trash2 size={15} /></button>}</div></td></tr>)}</tbody></table></div> : <div className="students-empty"><strong>Este nivel aún no tiene grados</strong></div>}</>}
             </section>
           </>}

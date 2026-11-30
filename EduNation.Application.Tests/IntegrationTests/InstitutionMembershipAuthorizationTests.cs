@@ -159,6 +159,17 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
             Assert.True(usersResponse.StatusCode == HttpStatusCode.OK, responseBody);
         }
 
+        var ownerPermissionCodes = await dbContext.InstitutionRolePermissions
+            .Where(item => item.InstitutionId == ActiveInstitutionId && item.InstitutionRoleId == ownerRole.Id)
+            .Select(item => item.PermissionCode)
+            .ToListAsync();
+        using (var protectedPermissionResponse = await ownerClient.PutAsJsonAsync(
+                   $"/api/institutions/{ActiveInstitutionId}/roles/{ownerRole.Id}/permissions",
+                   new { PermissionCodes = ownerPermissionCodes.Where(code => code != "institution.settings.manage").ToArray() }))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, protectedPermissionResponse.StatusCode);
+        }
+
         using (var ownerInvitation = JsonContent.Create(new
                {
                    Email = $"owner-{Guid.NewGuid():N}@edunation.test",
@@ -562,6 +573,86 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
             var persistedActingMembership = await db.UserInstitutions.SingleAsync(item =>
                 item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId);
             persistedActingMembership.ChangeLegacyRole(testOperatorRole.Name);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Owner_CanUpdateInstitutionProfile_AndChangesAreAudited()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == ActiveInstitutionId);
+        var originalRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var ownerRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "OWNER");
+        var originalAssignments = await db.UserInstitutionRoles
+            .Where(item => item.UserId == membership.UserId && item.InstitutionId == ActiveInstitutionId)
+            .ToListAsync();
+        db.UserInstitutionRoles.RemoveRange(originalAssignments);
+        db.UserInstitutionRoles.Add(new UserInstitutionRole(membership.UserId, ActiveInstitutionId, ownerRole.Id));
+        membership.ChangeLegacyRole(ownerRole.Name);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            using var ownerClient = _factory.CreateAuthenticatedClient("Owner", ActiveInstitutionId);
+            using var updateResponse = await ownerClient.PutAsJsonAsync(
+                $"/api/institutions/{ActiveInstitutionId}",
+                new
+                {
+                    Name = "Updated Integration School",
+                    ContactEmail = "contact@example.test",
+                    Phone = "+1 809 555 0101",
+                    Website = "https://school.example.test",
+                    Address = "10 Main Street",
+                    City = "Santo Domingo Este",
+                    Province = "Santo Domingo",
+                    Country = "Dominican Republic"
+                });
+            var updateBody = await updateResponse.Content.ReadAsStringAsync();
+            Assert.True(updateResponse.StatusCode == HttpStatusCode.OK, updateBody);
+            using var updated = JsonDocument.Parse(updateBody);
+            Assert.Equal("Updated Integration School", updated.RootElement.GetProperty("name").GetString());
+            Assert.Equal("contact@example.test", updated.RootElement.GetProperty("contactEmail").GetString());
+
+            var ownerAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == membership.UserId && item.InstitutionId == ActiveInstitutionId
+                && item.InstitutionRoleId == ownerRole.Id);
+            db.UserInstitutionRoles.Remove(ownerAssignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(membership.UserId, ActiveInstitutionId, originalRole.Id));
+            membership.ChangeLegacyRole(originalRole.Name);
+            await db.SaveChangesAsync();
+
+            using var restrictedClient = _factory.CreateAuthenticatedClient("TestOperator", ActiveInstitutionId);
+            using var deniedResponse = await restrictedClient.PutAsJsonAsync(
+                $"/api/institutions/{ActiveInstitutionId}",
+                new { Name = "Should Not Change" });
+            Assert.Equal(HttpStatusCode.Forbidden, deniedResponse.StatusCode);
+
+            var auditEntry = await db.AuditLogs.AsNoTracking().SingleAsync(item =>
+                item.InstitutionId == ActiveInstitutionId
+                && item.EntityType == nameof(Institution)
+                && item.EntityId == ActiveInstitutionId.ToString()
+                && item.Action == "Updated");
+            Assert.Contains("Name", auditEntry.ChangedFields);
+            Assert.Contains("[redacted]", auditEntry.ChangedFields);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            var currentAssignments = await db.UserInstitutionRoles
+                .Where(item => item.UserId == membership.UserId && item.InstitutionId == ActiveInstitutionId)
+                .ToListAsync();
+            db.UserInstitutionRoles.RemoveRange(currentAssignments);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(membership.UserId, ActiveInstitutionId, originalRole.Id));
+            var persistedMembership = await db.UserInstitutions.SingleAsync(item =>
+                item.UserId == membership.UserId && item.InstitutionId == ActiveInstitutionId);
+            persistedMembership.ChangeLegacyRole(originalRole.Name);
+            var institution = await db.Institutions.SingleAsync(item => item.Id == ActiveInstitutionId);
+            institution.UpdateProfile("Integration Test Institution", null, null, null, null, null, null, null);
             await db.SaveChangesAsync();
         }
     }

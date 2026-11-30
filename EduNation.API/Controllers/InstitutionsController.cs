@@ -16,19 +16,22 @@ public sealed class InstitutionsController : ControllerBase
     private readonly GetInstitutionByIdUseCase _getInstitutionById;
     private readonly GetInstitutionUsersUseCase _getInstitutionUsers;
     private readonly CreateInstitutionUseCase _createInstitution;
+    private readonly UpdateInstitutionProfileUseCase _updateInstitutionProfile;
 
     public InstitutionsController(
         ITenantContext tenantContext,
         GetInstitutionsUseCase getInstitutions,
         GetInstitutionByIdUseCase getInstitutionById,
         GetInstitutionUsersUseCase getInstitutionUsers,
-        CreateInstitutionUseCase createInstitution)
+        CreateInstitutionUseCase createInstitution,
+        UpdateInstitutionProfileUseCase updateInstitutionProfile)
     {
         _tenantContext = tenantContext;
         _getInstitutions = getInstitutions;
         _getInstitutionById = getInstitutionById;
         _getInstitutionUsers = getInstitutionUsers;
         _createInstitution = createInstitution;
+        _updateInstitutionProfile = updateInstitutionProfile;
     }
 
     [HttpGet]
@@ -78,6 +81,26 @@ public sealed class InstitutionsController : ControllerBase
         return institution is null ? NotFound() : Ok(institution);
     }
 
+    [HttpPut("{id:guid}")]
+    [Authorize(Policy = "Permission:institution.settings.manage")]
+    public async Task<IActionResult> UpdateInstitutionProfile(
+        Guid id,
+        [FromBody] UpdateInstitutionProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!CanAccessInstitution(id))
+            return Forbid();
+
+        if (request is null || string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(new { error = "Institution name is required." });
+
+        var institution = await _updateInstitutionProfile.ExecuteAsync(
+            id, request.Name, request.ContactEmail, request.Phone, request.Website,
+            request.Address, request.City, request.Province, request.Country, cancellationToken);
+
+        return institution is null ? NotFound() : Ok(institution);
+    }
+
     [HttpPost("{id:guid}/users")]
     [Authorize(Roles = "SuperAdmin,Owner")]
     public IActionResult AssociateUser(Guid id, [FromBody] AssociateUserRequest request)
@@ -106,6 +129,18 @@ public sealed class CreateInstitutionRequest
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class UpdateInstitutionProfileRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string? ContactEmail { get; set; }
+    public string? Phone { get; set; }
+    public string? Website { get; set; }
+    public string? Address { get; set; }
+    public string? City { get; set; }
+    public string? Province { get; set; }
+    public string? Country { get; set; }
 }
 
 public sealed class AssociateUserRequest

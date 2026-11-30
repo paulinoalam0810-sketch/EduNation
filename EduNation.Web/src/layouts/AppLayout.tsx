@@ -5,7 +5,7 @@ import { canManageInstitutionMembers } from '../features/institutions/institutio
 import { apiRequest, type InstitutionOption } from '../services/api'
 import {
   Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap,
-  LayoutDashboard, Menu, Search, Settings2, Users, UserRound, X,
+  LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Users, UserRound, X,
 } from 'lucide-react'
 
 const navigation = [
@@ -25,7 +25,7 @@ const navigation = [
 const routeNames: Record<string, string> = {
   '/': 'Panel principal', '/students': 'Estudiantes', '/teachers': 'Docentes',
   '/academics': 'Académico', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones',
-  '/institution': 'Institución',
+  '/institution': 'Institución', '/institution/members': 'Miembros y accesos', '/institution/roles': 'Roles y permisos',
 }
 
 export function AppLayout() {
@@ -114,9 +114,13 @@ export function AppLayout() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          {canManageInstitutionMembers(user) && <NavLink to="/institution/members" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
+          {canManageInstitutionMembers(user) && user?.institutionId && <NavLink to="/institution/members" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
             <Users size={18} /><span>Miembros y accesos</span>
-          </NavLink>}          <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
+          </NavLink>}
+          {canManageInstitutionMembers(user) && user?.institutionId && <NavLink to="/institution/roles" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
+            <ShieldCheck size={18} /><span>Roles y permisos</span>
+          </NavLink>}
+          <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
             <Settings2 size={18} /><span>Configuración</span>
           </NavLink>
           <div className="sidebar-help"><div className="help-icon"><BookOpen size={17} /></div><div><strong>¿Necesitas ayuda?</strong><span>Explora la guía de EduNation</span></div></div>
