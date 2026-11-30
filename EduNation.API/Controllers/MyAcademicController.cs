@@ -165,6 +165,20 @@ public sealed class MyAcademicController : ControllerBase
         return Ok(students);
     }
 
+    [HttpGet("guardian/students/{studentId:guid}/sections")]
+    public async Task<IActionResult> GetLinkedStudentSections(
+        Guid studentId, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Guardian")) return Forbid();
+        var guardian = await FindGuardianAsync(cancellationToken);
+        if (guardian is null) return NotFound();
+
+        if (!await HasApprovedGuardianLinkAsync(guardian.Id, studentId, cancellationToken))
+            return NotFound();
+
+        return Ok(await _repository.GetStudentSectionsAsync(studentId, cancellationToken));
+    }
+
     [HttpGet("guardian/students/{studentId:guid}/sections/{courseSectionId:guid}/results")]
     public async Task<IActionResult> GetLinkedStudentResults(
         Guid studentId, Guid courseSectionId, CancellationToken cancellationToken)

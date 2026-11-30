@@ -37,6 +37,11 @@ export function AppLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, signOut, switchInstitution } = useAuth()
+  const personalPortal = ['Student', 'Teacher', 'Guardian'].includes(user?.institutionRole ?? '')
+    || (user?.roles.some(role => ['Student', 'Teacher', 'Guardian'].includes(role)) ?? false)
+  const visibleNavigation = personalPortal
+    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/') }))
+    : navigation
   const pageTitle = routeNames[location.pathname] ?? 'EduNation'
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? 'ED'
   const activeInstitution = institutions.find(item => item.institutionId === user?.institutionId)
@@ -102,7 +107,7 @@ export function AppLayout() {
           </div>}
         </div>
         <nav className="sidebar-nav" aria-label="Navegación principal">
-          {navigation.map((group) => (
+          {visibleNavigation.map((group) => (
             <div className="nav-group" key={group.label}>
               {group.label !== 'General' && <p className="nav-heading">{group.label}</p>}
               {group.items.map(({ label, to, icon: Icon }) => (
@@ -120,9 +125,9 @@ export function AppLayout() {
           {canManageInstitutionMembers(user) && user?.institutionId && <NavLink to="/institution/roles" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
             <ShieldCheck size={18} /><span>Roles y permisos</span>
           </NavLink>}
-          <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
+          {!personalPortal && <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
             <Settings2 size={18} /><span>Configuración</span>
-          </NavLink>
+          </NavLink>}
           <div className="sidebar-help"><div className="help-icon"><BookOpen size={17} /></div><div><strong>¿Necesitas ayuda?</strong><span>Explora la guía de EduNation</span></div></div>
           <div className="sidebar-version">EDUNATION · VERSIÓN 0.1</div>
         </div>

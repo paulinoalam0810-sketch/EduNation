@@ -1,16 +1,27 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppProviders } from './app/providers'
 import { AuthProvider } from './app/AuthProvider'
+import { AuthContext, type AuthContextValue } from './app/auth-context'
 import { LoginPage } from './features/auth/LoginPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 
 afterEach(() => vi.unstubAllGlobals())
 
+const dashboardAuth: AuthContextValue = {
+  user: null,
+  isLoading: false,
+  signIn: vi.fn() as AuthContextValue['signIn'],
+  completeLogin: vi.fn(),
+  switchInstitution: vi.fn(),
+  signOut: vi.fn(),
+}
+
 describe('EduNation dashboard', () => {
   it('renders the demo summary and main sections', () => {
-    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    render(<AuthContext.Provider value={dashboardAuth}><MemoryRouter><DashboardPage /></MemoryRouter></AuthContext.Provider>)
     expect(screen.getByRole('heading', { name: /bienvenido a edunation/i })).toBeInTheDocument()
     expect(screen.getByText('Estudiantes activos')).toBeInTheDocument()
     expect(screen.getByText('Asistencia general')).toBeInTheDocument()
@@ -19,8 +30,34 @@ describe('EduNation dashboard', () => {
   })
 
   it('links to the students module', () => {
-    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    render(<AuthContext.Provider value={dashboardAuth}><MemoryRouter><DashboardPage /></MemoryRouter></AuthContext.Provider>)
     expect(screen.getByRole('link', { name: /gestionar estudiantes/i })).toHaveAttribute('href', '/students')
+  })
+
+  it('shows only the authenticated student academic portal', async () => {
+    const studentAuth: AuthContextValue = {
+      ...dashboardAuth,
+      user: { id: 'student-user', email: 'student@example.test', roles: [], institutionId: 'institution-1', institutionRole: 'Student' },
+    }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/my-academic/student/sections')) {
+        return new Response(JSON.stringify([{ id: 'section-1', code: 'MAT-1', name: 'Sección A', course: 'Matemáticas', academicPeriodId: 'period-1' }]), { status: 200 })
+      }
+      if (url.endsWith('/results')) {
+        return new Response(JSON.stringify({ weightedScore: 91.5, totalWeight: 40, gradesCount: 2 }), { status: 200 })
+      }
+      if (url.endsWith('/attendance')) {
+        return new Response(JSON.stringify({ totalRecords: 8, presentCount: 7, absentCount: 1, lateCount: 0, excusedCount: 0, attendanceRate: 87.5 }), { status: 200 })
+      }
+      return new Response(null, { status: 404 })
+    }))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><AuthContext.Provider value={studentAuth}><MemoryRouter><DashboardPage /></MemoryRouter></AuthContext.Provider></QueryClientProvider>)
+    expect(await screen.findByRole('heading', { name: 'Mi espacio académico' })).toBeInTheDocument()
+    expect(await screen.findByText('Matemáticas · Sección A')).toBeInTheDocument()
+    expect(await screen.findByText('91.50%')).toBeInTheDocument()
+    expect(screen.queryByText('Estudiantes activos')).not.toBeInTheDocument()
   })
 })
 

@@ -1,4 +1,6 @@
 ﻿import { Link } from 'react-router-dom'
+import { useAuth } from '../../app/auth-context'
+import { AcademicPortalPage } from './AcademicPortalPage'
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck2,
   GraduationCap, MoreHorizontal, Plus, Users, UserRound,
@@ -18,6 +20,12 @@ const activities = [
 ]
 
 export function DashboardPage() {
+  const { user } = useAuth()
+  const portalRole = user?.institutionRole ?? user?.roles.find(role => ['Student', 'Teacher', 'Guardian'].includes(role))
+  if (portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Guardian') {
+    return <AcademicPortalPage role={portalRole} />
+  }
+
   return (
     <div className="dashboard-page">
       <section className="welcome-row">

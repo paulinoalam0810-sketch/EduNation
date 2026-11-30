@@ -15,6 +15,7 @@ import { InstitutionMembersRoute } from '../features/institutions/InstitutionMem
 import { InstitutionSettingsRoute } from '../features/institutions/InstitutionSettingsRoute'
 import { InstitutionRolesRoute } from '../features/institutions/InstitutionRolesRoute'
 import { ProtectedRoute } from './ProtectedRoute'
+import { StaffRoute } from './StaffRoute'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -29,17 +30,22 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: 'students', element: <StudentsRoute /> },
-          { path: 'teachers', element: <TeachersRoute /> },
-          { path: 'academics', element: <AcademicRoute /> },
-          { path: 'academics/sections', element: <CourseSectionsRoute /> },
-          { path: 'academics/settings', element: <InstitutionAcademicSettingsRoute /> },
-          { path: 'enrollments', element: <EnrollmentsRoute /> },
-          { path: 'attendance', element: <AttendanceRoute /> },
-          { path: 'grades', element: <GradesRoute /> },
-          { path: 'institution', element: <InstitutionSettingsRoute /> },
-          { path: 'institution/members', element: <InstitutionMembersRoute /> },
-          { path: 'institution/roles', element: <InstitutionRolesRoute /> },
+          {
+            element: <StaffRoute />,
+            children: [
+              { path: 'students', element: <StudentsRoute /> },
+              { path: 'teachers', element: <TeachersRoute /> },
+              { path: 'academics', element: <AcademicRoute /> },
+              { path: 'academics/sections', element: <CourseSectionsRoute /> },
+              { path: 'academics/settings', element: <InstitutionAcademicSettingsRoute /> },
+              { path: 'enrollments', element: <EnrollmentsRoute /> },
+              { path: 'attendance', element: <AttendanceRoute /> },
+              { path: 'grades', element: <GradesRoute /> },
+              { path: 'institution', element: <InstitutionSettingsRoute /> },
+              { path: 'institution/members', element: <InstitutionMembersRoute /> },
+              { path: 'institution/roles', element: <InstitutionRolesRoute /> },
+            ],
+          },
         ],
       },
     ],

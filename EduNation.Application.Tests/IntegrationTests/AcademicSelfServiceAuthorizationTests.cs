@@ -168,15 +168,23 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             using (var guardianClient = _factory.CreateAuthenticatedClient("Guardian", InstitutionId))
             {
                 using var linkedStudents = await guardianClient.GetAsync("/api/my-academic/guardian/students");
+                using var unapprovedSections = await guardianClient.GetAsync(
+                    $"/api/my-academic/guardian/students/{student.Id}/sections");
                 using var unapprovedResult = await guardianClient.GetAsync(
                     $"/api/my-academic/guardian/students/{student.Id}/sections/{section.Id}/results");
                 Assert.Equal(HttpStatusCode.OK, linkedStudents.StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, unapprovedSections.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, unapprovedResult.StatusCode);
 
                 guardianLink.Approve();
                 await db.SaveChangesAsync();
+                using var approvedSections = await guardianClient.GetAsync(
+                    $"/api/my-academic/guardian/students/{student.Id}/sections");
                 using var approvedResult = await guardianClient.GetAsync(
                     $"/api/my-academic/guardian/students/{student.Id}/sections/{section.Id}/results");
+                Assert.Equal(HttpStatusCode.OK, approvedSections.StatusCode);
+                using var sectionList = JsonDocument.Parse(await approvedSections.Content.ReadAsStringAsync());
+                Assert.Equal(section.Id.ToString(), sectionList.RootElement[0].GetProperty("id").GetString());
                 Assert.Equal(HttpStatusCode.OK, approvedResult.StatusCode);
             }
 

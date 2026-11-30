@@ -363,3 +363,17 @@ a { color: inherit; text-decoration: none; }
 .institution-profile-form .institution-profile-message { grid-column: 1 / -1; margin: 0; }
 .institution-profile-actions { grid-column: 1 / -1; justify-content: flex-end; }
 @media (max-width: 650px) { .institution-profile-form { grid-template-columns: 1fr; } .institution-profile-form .institution-profile-address, .institution-profile-form .institution-profile-message, .institution-profile-actions { grid-column: auto; } }
+
+/* Personal academic portals */
+.academic-portal { max-width: 1180px; }
+.portal-section-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 18px; }
+.portal-section { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 13px; border: 1px solid #e8edf1; border-radius: 9px; color: #6c7b8b; background: #fff; text-align: left; transition: border-color .15s, background .15s; }
+.portal-section:hover, .portal-section-active { border-color: #a8d8cc; color: #347e70; background: #f2faf7; }
+.portal-section > svg { flex: 0 0 auto; }
+.portal-section > span { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.portal-section strong { overflow: hidden; color: #405165; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.portal-section small { color: #98a4b1; font-size: 9px; }
+.portal-inline-stats { margin-top: 17px; }
+.portal-report-list { display: grid; gap: 14px; }
+.portal-report-list .students-form-panel { margin-bottom: 0; }
+@media (max-width: 650px) { .portal-section-list { grid-template-columns: 1fr; } }
