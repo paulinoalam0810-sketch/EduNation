@@ -1,4 +1,4 @@
-using Microsoft.Data.SqlClient;
+﻿using Microsoft.Data.SqlClient;
 using Xunit;
 
 namespace EduNation.Application.Tests.Integration;
@@ -139,7 +139,20 @@ public sealed class SqlServerApplicationPrincipalTests
                 HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'INSERT'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'UPDATE'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'DELETE'),
-                HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'ALTER');
+                HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments.DeletedAt', 'COLUMN', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments.DeletedByUserId', 'COLUMN', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocuments.StorageKey', 'COLUMN', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'ALTER');
             """;
 
         await using var reader = await command.ExecuteReaderAsync();
@@ -212,6 +225,19 @@ public sealed class SqlServerApplicationPrincipalTests
         Assert.True(reader.IsDBNull(101) || reader.GetInt32(101) == 0);
         Assert.True(reader.IsDBNull(102) || reader.GetInt32(102) == 0);
         Assert.True(reader.IsDBNull(103) || reader.GetInt32(103) == 0);
+        Assert.Equal(1, reader.GetInt32(104));
+        Assert.Equal(1, reader.GetInt32(105));
+        Assert.True(reader.IsDBNull(106) || reader.GetInt32(106) == 0);
+        Assert.True(reader.IsDBNull(107) || reader.GetInt32(107) == 0);
+        Assert.True(reader.IsDBNull(108) || reader.GetInt32(108) == 0);
+        Assert.Equal(1, reader.GetInt32(109));
+        Assert.Equal(1, reader.GetInt32(110));
+        Assert.True(reader.IsDBNull(111) || reader.GetInt32(111) == 0);
+        Assert.Equal(1, reader.GetInt32(112));
+        Assert.Equal(1, reader.GetInt32(113));
+        Assert.True(reader.IsDBNull(114) || reader.GetInt32(114) == 0);
+        Assert.True(reader.IsDBNull(115) || reader.GetInt32(115) == 0);
+        Assert.True(reader.IsDBNull(116) || reader.GetInt32(116) == 0);
         await reader.DisposeAsync();
 
         await using var readAtUpdate = connection.CreateCommand();

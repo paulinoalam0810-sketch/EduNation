@@ -68,9 +68,9 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
             }
         }
 
-        var hasRestrictedAcademicRole = roles.Overlaps(["Student", "Teacher", "Guardian"]);
+        var hasRestrictedAcademicRole = roles.Overlaps(["Student", "Teacher", "Guardian", "Parent"]);
         if (hasRestrictedAcademicRole && !hasAdministrativeRole
-            && (requirement.PermissionCode is "grades.read" or "grades.manage" or "attendance.read" or "attendance.manage"))
+            && (requirement.PermissionCode is "grades.read" or "grades.manage" or "attendance.read" or "attendance.manage" || requirement.PermissionCode.StartsWith("documents.", StringComparison.Ordinal)))
             return;
 
         var hasPermission = await (

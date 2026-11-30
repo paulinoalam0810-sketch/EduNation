@@ -63,6 +63,8 @@ namespace EduNation.Infrastructure.Persistence
         public DbSet<StudentPayment> StudentPayments => Set<StudentPayment>();
         public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
         public DbSet<InstitutionNotification> InstitutionNotifications => Set<InstitutionNotification>();
+        public DbSet<InstitutionDocument> InstitutionDocuments => Set<InstitutionDocument>();
+        public DbSet<InstitutionDocumentAccessLog> InstitutionDocumentAccessLogs => Set<InstitutionDocumentAccessLog>();
 
         /// <summary>
         /// Institución activa leída en cada consulta. EF Core parametriza esta propiedad del contexto
@@ -113,6 +115,10 @@ namespace EduNation.Infrastructure.Persistence
                 .ToList();
             if (immutableAuditChanges.Count > 0)
                 throw new InvalidOperationException("Audit records are immutable and cannot be modified or deleted.");
+            var documentAccessLogChanges = ChangeTracker.Entries<InstitutionDocumentAccessLog>()
+                .Where(entry => entry.State is EntityState.Modified or EntityState.Deleted).ToList();
+            if (documentAccessLogChanges.Count > 0)
+                throw new InvalidOperationException("Document access audit records are immutable and cannot be modified or deleted.");
 
             var immutableFinancialChanges = ChangeTracker.Entries()
                 .Where(entry => (entry.Entity is StudentPayment or PaymentAllocation or StudentChargeAdjustment)
@@ -213,7 +219,10 @@ namespace EduNation.Infrastructure.Persistence
                     || name.Contains("Secret", StringComparison.OrdinalIgnoreCase)
                     || name.Contains("SecurityStamp", StringComparison.OrdinalIgnoreCase)
                     || name.Contains("DateOfBirth", StringComparison.OrdinalIgnoreCase)
-                    || name.Contains("Address", StringComparison.OrdinalIgnoreCase);
+                    || name.Contains("Address", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("StorageKey", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("Sha256", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("UploadedByUserId", StringComparison.OrdinalIgnoreCase);
 
                 object? before = entry.State == EntityState.Added ? null : ToAuditValue(property.OriginalValue, sensitive);
                 object? after = entry.State == EntityState.Deleted ? null : ToAuditValue(property.CurrentValue, sensitive);
@@ -252,7 +261,7 @@ namespace EduNation.Infrastructure.Persistence
         }
 
         private static bool IsTenantScopedEntity(object entity)
-            => IsAcademicEntity(entity) || entity is InstitutionNotification;
+            => IsAcademicEntity(entity) || entity is InstitutionNotification or InstitutionDocument or InstitutionDocumentAccessLog;
 
         private static bool IsAcademicEntity(object entity)
             => entity is Student
@@ -285,12 +294,15 @@ namespace EduNation.Infrastructure.Persistence
                 or StudentChargeAdjustment
                 or StudentPayment
                 or PaymentAllocation
-                or AuditLog;
+                or AuditLog
+                or InstitutionDocument
+                or InstitutionDocumentAccessLog;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
-            modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);            modelBuilder.Entity<EducationLevelDefinition>().HasData(
+            modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+            modelBuilder.Entity<EducationLevelDefinition>().HasData(
                 new { Id = Guid.Parse("10000000-0000-0000-0000-000000000001"), Code = "INITIAL", DefaultName = "Inicial", SortOrder = 1, IsStandard = true },
                 new { Id = Guid.Parse("10000000-0000-0000-0000-000000000002"), Code = "PRIMARY", DefaultName = "Primaria", SortOrder = 2, IsStandard = true },
                 new { Id = Guid.Parse("10000000-0000-0000-0000-000000000003"), Code = "SECONDARY", DefaultName = "Secundaria", SortOrder = 3, IsStandard = true },
@@ -342,6 +354,8 @@ namespace EduNation.Infrastructure.Persistence
             ApplyInstitutionQueryFilter<StudentPayment>(modelBuilder);
             ApplyInstitutionQueryFilter<PaymentAllocation>(modelBuilder);
             ApplyInstitutionQueryFilter<InstitutionNotification>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionDocument>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionDocumentAccessLog>(modelBuilder);
         }
 
         private void ApplyInstitutionQueryFilter<TEntity>(ModelBuilder modelBuilder)

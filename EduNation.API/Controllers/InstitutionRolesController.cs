@@ -19,7 +19,9 @@ public sealed class InstitutionRolesController : ControllerBase
         "institution.settings.manage",
         "roles.read",
         "roles.manage",
-        "audit.read"
+        "audit.read",
+        "documents.read",
+        "documents.manage"
     ];
 
     private static readonly HashSet<string> LearnerRestrictedPermissions = new(StringComparer.Ordinal)
@@ -27,7 +29,7 @@ public sealed class InstitutionRolesController : ControllerBase
         "students.read", "students.manage", "teachers.read", "teachers.manage",
         "courses.read", "courses.manage", "enrollments.read", "enrollments.manage",
         "attendance.read", "attendance.manage", "grades.read", "grades.manage",
-        "institution.members.read", "institution.members.manage", "roles.read", "roles.manage", "audit.read"
+        "institution.members.read", "institution.members.manage", "roles.read", "roles.manage", "audit.read", "documents.read", "documents.manage"
     };
 
     private static readonly HashSet<string> TeacherRestrictedPermissions = new(StringComparer.Ordinal)
@@ -35,7 +37,7 @@ public sealed class InstitutionRolesController : ControllerBase
         "students.read", "students.manage", "teachers.read", "teachers.manage",
         "enrollments.read", "enrollments.manage", "attendance.read", "attendance.manage",
         "grades.read", "grades.manage", "institution.members.read", "institution.members.manage",
-        "roles.read", "roles.manage", "audit.read"
+        "roles.read", "roles.manage", "audit.read", "documents.read", "documents.manage"
     };
 
     private readonly IInstitutionRoleRepository _repository;
@@ -176,7 +178,7 @@ public sealed class InstitutionRolesController : ControllerBase
             return Conflict(new { error = "Institution administrators must retain access to institutional settings." });
 
         if (role.IsSystem
-            && (role.NormalizedName is "STUDENT" or "GUARDIAN")
+            && (role.NormalizedName is "STUDENT" or "GUARDIAN" or "PARENT")
             && requested.Overlaps(LearnerRestrictedPermissions))
             return BadRequest(new { error = "Learner roles cannot receive institution-wide academic or administrative permissions." });
 

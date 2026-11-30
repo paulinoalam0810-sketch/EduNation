@@ -5,7 +5,7 @@ import { canManageInstitutionMembers } from '../features/institutions/institutio
 import { NotificationCenter } from '../features/notifications/NotificationCenter'
 import { apiRequest, type InstitutionOption } from '../services/api'
 import {
-  Activity, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap,
+  Activity, BookOpen, CalendarDays, ChevronDown, ClipboardList, FileText, GraduationCap,
   LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Users, UserRound, Wallet, X,
 } from 'lucide-react'
 
@@ -21,13 +21,14 @@ const navigation = [
       { label: 'Matrículas', to: '/enrollments', icon: ClipboardList },
       { label: 'Asistencia', to: '/attendance', icon: CalendarDays },
       { label: 'Calificaciones', to: '/grades', icon: Activity },
+      { label: 'Documentos', to: '/documents', icon: FileText },
     ],
   },
   { label: 'GESTIÓN FINANCIERA', items: [{ label: 'Finanzas', to: '/finance', icon: Wallet }] },
 ]
 const routeNames: Record<string, string> = {
   '/': 'Panel principal', '/students': 'Estudiantes', '/teachers': 'Docentes',
-  '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/finance': 'Finanzas',
+  '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/documents': 'Documentos', '/finance': 'Finanzas',
   '/institution': 'Institución', '/institution/members': 'Miembros y accesos', '/institution/roles': 'Roles y permisos',
 }
 
@@ -44,7 +45,7 @@ export function AppLayout() {
     ? ['Student', 'Teacher', 'Guardian'].includes(user.institutionRole)
     : (user?.roles.some(role => ['Student', 'Teacher', 'Guardian'].includes(role)) ?? false)
   const visibleNavigation = personalPortal
-    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/') })).filter(group => group.items.length > 0)
+    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/' || item.to === '/documents') })).filter(group => group.items.length > 0)
     : navigation
   const pageTitle = routeNames[location.pathname] ?? 'EduNation'
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? 'ED'

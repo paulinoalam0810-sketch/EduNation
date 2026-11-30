@@ -4,7 +4,7 @@ import { useActiveInstitutionId } from '../../app/auth-context'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { AlertCircle, ChevronLeft, ChevronRight, Pencil, Plus, Search, UserRound, UserX, X } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, FileText, Pencil, Plus, Search, UserRound, UserX, X } from 'lucide-react'
 import { createTeacher, deactivateTeacher, getTeachers, updateTeacher, type Teacher, type TeacherInput } from './teachers-api'
 
 const teacherSchema = z.object({
@@ -174,7 +174,7 @@ function TeachersPageContent() {
                       <td>{teacher.email}</td>
                       <td>{teacher.phoneNumber || '—'}</td>
                       <td><span className={teacher.isActive ? 'student-status student-status-active' : 'student-status'}>{teacher.isActive ? 'Activo' : 'Inactivo'}</span></td>
-                      <td><div className="student-row-actions"><button aria-label={`Editar ${teacher.firstName} ${teacher.lastName}`} title="Editar" onClick={() => openEditForm(teacher)}><Pencil size={15} /></button>{teacher.isActive && <button aria-label={`Desactivar ${teacher.firstName} ${teacher.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(teacher)}><UserX size={15} /></button>}</div></td>
+                      <td><div className="student-row-actions"><button aria-label={`Ver documentos de ${teacher.firstName} ${teacher.lastName}`} title="Documentos" onClick={() => window.location.assign(`/documents?teacherId=${teacher.id}`)}><FileText size={15} /></button><button aria-label={`Editar ${teacher.firstName} ${teacher.lastName}`} title="Editar" onClick={() => openEditForm(teacher)}><Pencil size={15} /></button>{teacher.isActive && <button aria-label={`Desactivar ${teacher.firstName} ${teacher.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(teacher)}><UserX size={15} /></button>}</div></td>
                     </tr>
                   ))}
                 </tbody>

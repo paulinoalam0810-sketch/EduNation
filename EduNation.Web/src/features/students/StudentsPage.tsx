@@ -4,7 +4,7 @@ import { useActiveInstitutionId } from '../../app/auth-context'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { AlertCircle, ChevronLeft, ChevronRight, Pencil, Plus, Search, UserX, Users, X } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, FileText, Pencil, Plus, Search, UserX, Users, X } from 'lucide-react'
 import { createStudent, deactivateStudent, getStudents, updateStudent, type Student, type StudentInput } from './students-api'
 
 const studentSchema = z.object({
@@ -193,7 +193,7 @@ function StudentsPageContent() {
                       <td>{student.email}</td>
                       <td>{dateFormatter.format(new Date(`${student.dateOfBirth}T00:00:00Z`))}</td>
                       <td><span className={student.isActive ? 'student-status student-status-active' : 'student-status'}>{student.isActive ? 'Activo' : 'Inactivo'}</span></td>
-                      <td><div className="student-row-actions"><button aria-label={`Editar ${student.firstName} ${student.lastName}`} title="Editar" onClick={() => openEditForm(student)}><Pencil size={15} /></button>{student.isActive && <button aria-label={`Desactivar ${student.firstName} ${student.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(student)}><UserX size={15} /></button>}</div></td>
+                      <td><div className="student-row-actions"><button aria-label={`Ver documentos de ${student.firstName} ${student.lastName}`} title="Documentos" onClick={() => window.location.assign(`/documents?studentId=${student.id}`)}><FileText size={15} /></button><button aria-label={`Editar ${student.firstName} ${student.lastName}`} title="Editar" onClick={() => openEditForm(student)}><Pencil size={15} /></button>{student.isActive && <button aria-label={`Desactivar ${student.firstName} ${student.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(student)}><UserX size={15} /></button>}</div></td>
                     </tr>
                   ))}
                 </tbody>

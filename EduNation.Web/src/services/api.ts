@@ -25,7 +25,7 @@ export async function apiRequest<T>(
 
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (institutionId && !headers.has('X-Institution-Id')) headers.set('X-Institution-Id', institutionId)
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
 
   const response = await fetch(`${apiBase}${path}`, {
     ...init,
@@ -41,6 +41,23 @@ export async function apiRequest<T>(
   if (!response.ok) throw new Error(await readError(response))
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+export async function apiDownload(path: string) {
+  const makeRequest = () => {
+    const headers = new Headers({ 'X-EduNation-Client': 'web' })
+    const token = getAccessToken()
+    const institutionId = getActiveInstitutionId()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    if (institutionId) headers.set('X-Institution-Id', institutionId)
+    return fetch(`${apiBase}${path}`, { headers, credentials: 'include' })
+  }
+  let response = await makeRequest()
+  if (response.status === 401 && getAccessToken()) {
+    if (await refreshAccessToken()) response = await makeRequest()
+  }
+  if (!response.ok) throw new Error(await readError(response))
+  return response.blob()
 }
 
 export async function refreshAccessToken() {
