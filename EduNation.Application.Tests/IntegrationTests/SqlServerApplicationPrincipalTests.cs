@@ -152,7 +152,19 @@ public sealed class SqlServerApplicationPrincipalTests
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'INSERT'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'UPDATE'),
                 HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'DELETE'),
-                HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'ALTER');
+                HAS_PERMS_BY_NAME('dbo.InstitutionDocumentAccessLogs', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.PrivacyRequests', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.PrivacyRequests', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.PrivacyRequests', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.PrivacyRequests', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.PrivacyRequests', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.PrivacyRequests', 'OBJECT', 'UPDATE', 'Status', 'COLUMN'),
+                HAS_PERMS_BY_NAME('dbo.PrivacyRequests', 'OBJECT', 'UPDATE', 'Description', 'COLUMN'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDataRetentionPolicies', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDataRetentionPolicies', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDataRetentionPolicies', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDataRetentionPolicies', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionDataRetentionPolicies', 'OBJECT', 'ALTER');
             """;
 
         await using var reader = await command.ExecuteReaderAsync();
@@ -238,6 +250,18 @@ public sealed class SqlServerApplicationPrincipalTests
         Assert.True(reader.IsDBNull(114) || reader.GetInt32(114) == 0);
         Assert.True(reader.IsDBNull(115) || reader.GetInt32(115) == 0);
         Assert.True(reader.IsDBNull(116) || reader.GetInt32(116) == 0);
+        Assert.Equal(1, reader.GetInt32(117));
+        Assert.Equal(1, reader.GetInt32(118));
+        Assert.True(reader.IsDBNull(119) || reader.GetInt32(119) == 0);
+        Assert.True(reader.IsDBNull(120) || reader.GetInt32(120) == 0);
+        Assert.True(reader.IsDBNull(121) || reader.GetInt32(121) == 0);
+        Assert.Equal(1, reader.GetInt32(122));
+        Assert.True(reader.IsDBNull(123) || reader.GetInt32(123) == 0);
+        Assert.Equal(1, reader.GetInt32(124));
+        Assert.Equal(1, reader.GetInt32(125));
+        Assert.Equal(1, reader.GetInt32(126));
+        Assert.True(reader.IsDBNull(127) || reader.GetInt32(127) == 0);
+        Assert.True(reader.IsDBNull(128) || reader.GetInt32(128) == 0);
         await reader.DisposeAsync();
 
         await using var readAtUpdate = connection.CreateCommand();

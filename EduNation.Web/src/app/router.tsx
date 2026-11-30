@@ -11,6 +11,7 @@ import { EnrollmentsRoute } from '../features/enrollments/EnrollmentsRoute'
 import { AttendanceRoute } from '../features/attendance/AttendanceRoute'
 import { GradesRoute } from '../features/grades/GradesRoute'
 import { DocumentsPage } from '../features/documents/DocumentsPage'
+import { PrivacyPage } from '../features/privacy/PrivacyPage'
 import { FinancePage } from '../features/finance/FinancePage'
 import { LoginPage } from '../features/auth/LoginPage'
 import { AcceptInvitationPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage } from '../features/auth/AuthFlowPages'
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardPage /> },
           { path: 'documents', element: <DocumentsPage /> },
+          { path: 'privacy', element: <PrivacyPage /> },
           {
             element: <StaffRoute />,
             children: [

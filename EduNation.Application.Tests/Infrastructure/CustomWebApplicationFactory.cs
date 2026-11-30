@@ -130,7 +130,7 @@ namespace EduNation.Application.Tests.Infrastructure
                 "attendance.read", "attendance.manage", "grades.read", "grades.manage",
                 "academic-periods.read", "academic-periods.manage", "audit.read",
                 "finance.read", "finance.charges.manage", "finance.payments.record",
-                "finance.adjustments.approve", "finance.settings.manage"
+                "finance.adjustments.approve", "finance.settings.manage", "privacy.manage"
             };
             foreach (var code in permissionCodes)
             {
@@ -170,7 +170,8 @@ namespace EduNation.Application.Tests.Infrastructure
                     "TESTOPERATOR" => permissionCodes.Where(code =>
                         !code.StartsWith("institution.", StringComparison.Ordinal)
                         && !code.StartsWith("roles.", StringComparison.Ordinal)
-                        && code != "audit.read"),
+                        && code != "audit.read"
+                        && code != "privacy.manage"),
                     _ => Array.Empty<string>()
                 };
 

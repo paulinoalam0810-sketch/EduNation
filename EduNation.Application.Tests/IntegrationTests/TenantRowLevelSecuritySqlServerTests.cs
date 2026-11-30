@@ -296,6 +296,46 @@ public sealed class TenantRowLevelSecuritySqlServerTests
             "SELECT COUNT(*) FROM dbo.InstitutionRolePermissions WHERE InstitutionRoleId=@roleId;",
             transaction, ("@roleId", roleId)));
 
+        var privacyRequestId = Guid.NewGuid();
+        var retentionInstitutionId = institutionA;
+        await SetTenant(institutionA);
+        await using (var insertPrivacyRequest = connection.CreateCommand())
+        {
+            insertPrivacyRequest.Transaction = transaction;
+            insertPrivacyRequest.CommandText = """
+                INSERT INTO dbo.PrivacyRequests
+                    (Id, InstitutionId, RequesterUserId, Type, Status, RequestedAt)
+                VALUES (@id, @institutionId, @userId, N'Erasure', N'Pending', SYSDATETIMEOFFSET());
+                """;
+            AddParameter(insertPrivacyRequest, "@id", privacyRequestId);
+            AddParameter(insertPrivacyRequest, "@institutionId", institutionA);
+            AddParameter(insertPrivacyRequest, "@userId", userId);
+            await insertPrivacyRequest.ExecuteNonQueryAsync();
+        }
+        await using (var insertRetention = connection.CreateCommand())
+        {
+            insertRetention.Transaction = transaction;
+            insertRetention.CommandText = """
+                INSERT INTO dbo.InstitutionDataRetentionPolicies (InstitutionId, UpdatedByUserId, UpdatedAt)
+                VALUES (@institutionId, @userId, SYSDATETIMEOFFSET());
+                """;
+            AddParameter(insertRetention, "@institutionId", retentionInstitutionId);
+            AddParameter(insertRetention, "@userId", userId);
+            await insertRetention.ExecuteNonQueryAsync();
+        }
+        Assert.Equal(1, await ExecuteScalarAsync<int>(connection,
+            "SELECT COUNT(*) FROM dbo.PrivacyRequests WHERE Id=@id;", transaction, ("@id", privacyRequestId)));
+        Assert.Equal(1, await ExecuteScalarAsync<int>(connection,
+            "SELECT COUNT(*) FROM dbo.InstitutionDataRetentionPolicies WHERE InstitutionId=@id;",
+            transaction, ("@id", institutionA)));
+
+        await SetTenant(institutionB);
+        Assert.Equal(0, await ExecuteScalarAsync<int>(connection,
+            "SELECT COUNT(*) FROM dbo.PrivacyRequests WHERE Id=@id;", transaction, ("@id", privacyRequestId)));
+        Assert.Equal(0, await ExecuteScalarAsync<int>(connection,
+            "SELECT COUNT(*) FROM dbo.InstitutionDataRetentionPolicies WHERE InstitutionId=@id;",
+            transaction, ("@id", institutionA)));
+
         await transaction.RollbackAsync();
     }
 
@@ -343,7 +383,7 @@ public sealed class TenantRowLevelSecuritySqlServerTests
             while (await reader.ReadAsync()) protectedTables.Add(reader.GetString(0));
         }
 
-        Assert.Equal(34, protectedTables.Count);
+        Assert.Equal(36, protectedTables.Count);
         Assert.Contains("FeeConcepts", protectedTables);
         Assert.Contains("InstitutionFinanceSettings", protectedTables);
         Assert.Contains("StudentCharges", protectedTables);
@@ -354,6 +394,8 @@ public sealed class TenantRowLevelSecuritySqlServerTests
         Assert.Contains("InstitutionNotifications", protectedTables);
         Assert.Contains("InstitutionDocuments", protectedTables);
         Assert.Contains("InstitutionDocumentAccessLogs", protectedTables);
+        Assert.Contains("PrivacyRequests", protectedTables);
+        Assert.Contains("InstitutionDataRetentionPolicies", protectedTables);
         Assert.Contains("InstitutionRolePermissions", protectedTables);
         Assert.Contains("UserInstitutionRoles", protectedTables);
         Assert.DoesNotContain("EmailOutboxMessages", protectedTables);

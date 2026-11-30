@@ -993,6 +993,40 @@ namespace EduNation.Infrastructure.Migrations
                     b.ToTable("Institutions", (string)null);
                 });
 
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionDataRetentionPolicy", b =>
+                {
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("AcademicRecordsRetentionYears")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DocumentRetentionYears")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FinancialRecordsRetentionYears")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("InactiveAccountRetentionDays")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PolicyNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("InstitutionId");
+
+                    b.ToTable("InstitutionDataRetentionPolicies", (string)null);
+                });
+
             modelBuilder.Entity("EduNation.Domain.Entities.InstitutionDocument", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1357,6 +1391,56 @@ namespace EduNation.Infrastructure.Migrations
                     b.HasKey("Code");
 
                     b.ToTable("PermissionDefinitions", (string)null);
+                });
+
+            modelBuilder.Entity("EduNation.Domain.Entities.PrivacyRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequesterUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ReviewedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstitutionId", "RequesterUserId", "RequestedAt");
+
+                    b.HasIndex("InstitutionId", "Status", "RequestedAt");
+
+                    b.ToTable("PrivacyRequests", (string)null);
                 });
 
             modelBuilder.Entity("EduNation.Domain.Entities.RefreshToken", b =>
@@ -2370,6 +2454,15 @@ namespace EduNation.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionDataRetentionPolicy", b =>
+                {
+                    b.HasOne("EduNation.Domain.Entities.Institution", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EduNation.Domain.Entities.InstitutionDocument", b =>
                 {
                     b.HasOne("EduNation.Domain.Entities.Institution", null)
@@ -2488,6 +2581,15 @@ namespace EduNation.Infrastructure.Migrations
                     b.HasOne("EduNation.Domain.Entities.SubjectCatalogItem", null)
                         .WithMany()
                         .HasForeignKey("SubjectCatalogItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EduNation.Domain.Entities.PrivacyRequest", b =>
+                {
+                    b.HasOne("EduNation.Domain.Entities.Institution", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

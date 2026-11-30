@@ -25,10 +25,11 @@ const navigation = [
     ],
   },
   { label: 'GESTIÓN FINANCIERA', items: [{ label: 'Finanzas', to: '/finance', icon: Wallet }] },
+  { label: 'CUENTA', items: [{ label: 'Privacidad y datos', to: '/privacy', icon: ShieldCheck }] },
 ]
 const routeNames: Record<string, string> = {
   '/': 'Panel principal', '/students': 'Estudiantes', '/teachers': 'Docentes',
-  '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/documents': 'Documentos', '/finance': 'Finanzas',
+  '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/documents': 'Documentos', '/privacy': 'Privacidad y datos', '/finance': 'Finanzas',
   '/institution': 'Institución', '/institution/members': 'Miembros y accesos', '/institution/roles': 'Roles y permisos',
 }
 
@@ -45,7 +46,7 @@ export function AppLayout() {
     ? ['Student', 'Teacher', 'Guardian'].includes(user.institutionRole)
     : (user?.roles.some(role => ['Student', 'Teacher', 'Guardian'].includes(role)) ?? false)
   const visibleNavigation = personalPortal
-    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/' || item.to === '/documents') })).filter(group => group.items.length > 0)
+    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/' || item.to === '/documents' || item.to === '/privacy') })).filter(group => group.items.length > 0)
     : navigation
   const pageTitle = routeNames[location.pathname] ?? 'EduNation'
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? 'ED'

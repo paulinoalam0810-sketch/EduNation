@@ -65,6 +65,8 @@ namespace EduNation.Infrastructure.Persistence
         public DbSet<InstitutionNotification> InstitutionNotifications => Set<InstitutionNotification>();
         public DbSet<InstitutionDocument> InstitutionDocuments => Set<InstitutionDocument>();
         public DbSet<InstitutionDocumentAccessLog> InstitutionDocumentAccessLogs => Set<InstitutionDocumentAccessLog>();
+        public DbSet<PrivacyRequest> PrivacyRequests => Set<PrivacyRequest>();
+        public DbSet<InstitutionDataRetentionPolicy> InstitutionDataRetentionPolicies => Set<InstitutionDataRetentionPolicy>();
 
         /// <summary>
         /// Institución activa leída en cada consulta. EF Core parametriza esta propiedad del contexto
@@ -222,7 +224,11 @@ namespace EduNation.Infrastructure.Persistence
                     || name.Contains("Address", StringComparison.OrdinalIgnoreCase)
                     || name.Contains("StorageKey", StringComparison.OrdinalIgnoreCase)
                     || name.Contains("Sha256", StringComparison.OrdinalIgnoreCase)
-                    || name.Contains("UploadedByUserId", StringComparison.OrdinalIgnoreCase);
+                    || name.Contains("UploadedByUserId", StringComparison.OrdinalIgnoreCase)
+                    || (entry.Entity is PrivacyRequest
+                        && (name == nameof(PrivacyRequest.Description) || name == nameof(PrivacyRequest.ResolutionNote)))
+                    || (entry.Entity is InstitutionDataRetentionPolicy
+                        && name == nameof(InstitutionDataRetentionPolicy.PolicyNotes));
 
                 object? before = entry.State == EntityState.Added ? null : ToAuditValue(property.OriginalValue, sensitive);
                 object? after = entry.State == EntityState.Deleted ? null : ToAuditValue(property.CurrentValue, sensitive);
@@ -296,7 +302,9 @@ namespace EduNation.Infrastructure.Persistence
                 or PaymentAllocation
                 or AuditLog
                 or InstitutionDocument
-                or InstitutionDocumentAccessLog;
+                or InstitutionDocumentAccessLog
+                or PrivacyRequest
+                or InstitutionDataRetentionPolicy;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -356,6 +364,8 @@ namespace EduNation.Infrastructure.Persistence
             ApplyInstitutionQueryFilter<InstitutionNotification>(modelBuilder);
             ApplyInstitutionQueryFilter<InstitutionDocument>(modelBuilder);
             ApplyInstitutionQueryFilter<InstitutionDocumentAccessLog>(modelBuilder);
+            ApplyInstitutionQueryFilter<PrivacyRequest>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionDataRetentionPolicy>(modelBuilder);
         }
 
         private void ApplyInstitutionQueryFilter<TEntity>(ModelBuilder modelBuilder)
