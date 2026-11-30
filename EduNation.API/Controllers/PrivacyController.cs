@@ -17,12 +17,15 @@ namespace EduNation.API.Controllers;
 [Authorize]
 public sealed class PrivacyController : ControllerBase
 {
+    private readonly IAuthorizationService _authorization;
     private readonly ApplicationDbContext _db;
     private readonly UserManager<IdentityUser> _users;
     private readonly ITenantContext _tenant;
 
-    public PrivacyController(ApplicationDbContext db, UserManager<IdentityUser> users, ITenantContext tenant)
+    public PrivacyController(ApplicationDbContext db, UserManager<IdentityUser> users, ITenantContext tenant,
+        IAuthorizationService authorization)
     {
+        _authorization = authorization;
         _db = db;
         _users = users;
         _tenant = tenant;
@@ -140,7 +143,7 @@ public sealed class PrivacyController : ControllerBase
     public async Task<IActionResult> GetInstitutionRequests([FromQuery] string? status, CancellationToken ct)
     {
         if (!TryGetScope(out var managerId, out var institutionId)) return Unauthorized();
-        if (!await IsInstitutionAdministratorAsync(managerId, institutionId, ct)) return Forbid();
+        if (!await HasPrivacyManagementPermissionAsync()) return Forbid();
         var query = _db.PrivacyRequests.AsNoTracking().Where(x => x.InstitutionId == institutionId);
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -157,7 +160,7 @@ public sealed class PrivacyController : ControllerBase
     public async Task<IActionResult> ReviewRequest(Guid id, ReviewPrivacyRequestDto dto, CancellationToken ct)
     {
         if (!TryGetScope(out var reviewerId, out var institutionId)) return Unauthorized();
-        if (!await IsInstitutionAdministratorAsync(reviewerId, institutionId, ct)) return Forbid();
+        if (!await HasPrivacyManagementPermissionAsync()) return Forbid();
         if (!Enum.TryParse<PrivacyRequestStatus>(dto.Status, true, out var status) || !Enum.IsDefined(status))
             return BadRequest(new { message = "Invalid request status." });
         var request = await _db.PrivacyRequests.SingleOrDefaultAsync(x => x.Id == id, ct);
@@ -174,7 +177,7 @@ public sealed class PrivacyController : ControllerBase
     public async Task<IActionResult> GetRetentionPolicy(CancellationToken ct)
     {
         if (!TryGetScope(out var managerId, out var institutionId)) return Unauthorized();
-        if (!await IsInstitutionAdministratorAsync(managerId, institutionId, ct)) return Forbid();
+        if (!await HasPrivacyManagementPermissionAsync()) return Forbid();
         var policy = await _db.InstitutionDataRetentionPolicies.AsNoTracking().SingleOrDefaultAsync(x => x.InstitutionId == institutionId, ct);
         return policy is null ? NoContent() : Ok(ToResponse(policy));
     }
@@ -184,7 +187,7 @@ public sealed class PrivacyController : ControllerBase
     public async Task<IActionResult> UpdateRetentionPolicy(UpdateRetentionPolicyDto dto, CancellationToken ct)
     {
         if (!TryGetScope(out var userId, out var institutionId)) return Unauthorized();
-        if (!await IsInstitutionAdministratorAsync(userId, institutionId, ct)) return Forbid();
+        if (!await HasPrivacyManagementPermissionAsync()) return Forbid();
         var policy = await _db.InstitutionDataRetentionPolicies.SingleOrDefaultAsync(x => x.InstitutionId == institutionId, ct);
         if (policy is null)
         {
@@ -201,17 +204,8 @@ public sealed class PrivacyController : ControllerBase
         return Ok(ToResponse(policy));
     }
 
-    private async Task<bool> IsInstitutionAdministratorAsync(string userId, Guid institutionId, CancellationToken ct)
-    {
-        var activeMembership = await _db.UserInstitutions.IgnoreQueryFilters().AnyAsync(x =>
-            x.UserId == userId && x.InstitutionId == institutionId && x.Status == MembershipStatus.Active, ct);
-        if (!activeMembership) return false;
-
-        return User.Claims.Any(claim =>
-            (claim.Type == ClaimTypes.Role || claim.Type == "role" || claim.Type == "roles")
-            && (string.Equals(claim.Value, "Owner", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(claim.Value, "Admin", StringComparison.OrdinalIgnoreCase)));
-    }
+    private async Task<bool> HasPrivacyManagementPermissionAsync()
+        => (await _authorization.AuthorizeAsync(User, "Permission:privacy.manage")).Succeeded;
 
     private bool TryGetScope(out string userId, out Guid institutionId)
     {

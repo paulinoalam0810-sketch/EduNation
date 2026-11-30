@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EduNation.Application.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace EduNation.Application.Tests.Integration;
@@ -42,7 +44,24 @@ public sealed class PrivacyControllerIntegrationTests
         var cancelled = await client.DeleteAsync($"/api/privacy/requests/{requestId}");
         Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
     }
+    [Fact]
+    public async Task CustomRole_WithPrivacyManagePermission_CanReadInstitutionPrivacySettings()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EduNation.Infrastructure.Persistence.ApplicationDbContext>();
+            var role = await db.InstitutionRoles.SingleAsync(item => item.NormalizedName == "TESTOPERATOR");
+            db.InstitutionRolePermissions.Add(new EduNation.Domain.Entities.InstitutionRolePermission(
+                Guid.Parse("00000000-0000-0000-0000-000000000001"), role.Id, "privacy.manage"));
+            await db.SaveChangesAsync();
+        }
 
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync("/api/privacy/retention-policy");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
     [Fact]
     public async Task NonAdministrator_CannotReadInstitutionPrivacySettings()
     {

@@ -21,7 +21,8 @@ public sealed class InstitutionRolesController : ControllerBase
         "roles.manage",
         "audit.read",
         "documents.read",
-        "documents.manage"
+        "documents.manage",
+        "privacy.manage"
     ];
 
     private static readonly HashSet<string> LearnerRestrictedPermissions = new(StringComparer.Ordinal)
@@ -174,8 +175,8 @@ public sealed class InstitutionRolesController : ControllerBase
             return Conflict(new { error = "Critical Owner permissions cannot be removed." });
 
         if (role.NormalizedName == "ADMIN"
-            && !requested.Contains("institution.settings.manage"))
-            return Conflict(new { error = "Institution administrators must retain access to institutional settings." });
+            && (!requested.Contains("institution.settings.manage") || !requested.Contains("privacy.manage")))
+            return Conflict(new { error = "Institution administrators must retain access to institutional settings and privacy management." });
 
         if (role.IsSystem
             && (role.NormalizedName is "STUDENT" or "GUARDIAN" or "PARENT")
