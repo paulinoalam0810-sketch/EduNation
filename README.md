@@ -4,7 +4,7 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 
 ## Funcionalidades implementadas
 
-- API para gestionar estudiantes, profesores, cursos, secciones, períodos académicos, matrículas, asistencia y calificaciones.
+- API para gestionar estudiantes, profesores, cursos, secciones, períodos académicos, matrículas, horarios semanales, asistencia y calificaciones.
 - Arquitectura multiinstitución con aislamiento por `InstitutionId`, filtros globales de EF Core y SQL Server Row-Level Security.
 - Integridad referencial entre instituciones mediante claves y relaciones compuestas.
 - Identidad global con ASP.NET Core Identity y correo único global.
@@ -146,10 +146,24 @@ La configuración de producción y sus variables obligatorias están documentada
 - SuperAdmin inicia sesión globalmente. Para entrar en una institución debe solicitar un alcance temporal indicando un motivo; ese acceso queda auditado y expira en 15 minutos.
 - El token de acceso dura 15 minutos. El refresh token dura 7 días, rota en cada uso y se revoca ante cambios sensibles.
 
+## Horarios institucionales
+
+Los horarios se definen por sección y período académico, con día de la semana, hora de inicio y fin, campus, aula/ubicación y modalidad presencial, virtual o híbrida. El backend rechaza solapamientos de una misma sección, de un docente asignado o de una misma ubicación dentro de períodos académicos que coinciden.
+
+| Método | Endpoint | Permiso |
+|---|---|---|
+| GET | `/api/course-schedules` | `courses.read` |
+| POST | `/api/course-schedules` | `courses.manage` |
+| PUT | `/api/course-schedules/{scheduleId}` | `courses.manage` |
+| DELETE | `/api/course-schedules/{scheduleId}` | `courses.manage` |
+
+La desactivación conserva el registro histórico. Estudiantes, docentes y tutores consultan únicamente los horarios que les corresponden mediante las rutas de autoservicio descritas abajo.
+
 ## Reportes y autoservicio académico
 
 ### Estudiantes
 - `GET /api/my-academic/student/sections`: secciones activas del estudiante autenticado.
+- `GET /api/my-academic/student/schedule`: horario semanal de sus matrículas activas.
 - `GET /api/my-academic/student/sections/{courseSectionId}/results`: promedio ponderado e historial detallado de evaluaciones publicadas, incluidas las pendientes.
 - `GET /api/my-academic/student/sections/{courseSectionId}/attendance`: resumen de asistencia propio.
 
@@ -157,6 +171,7 @@ La identidad se resuelve mediante el correo confirmado de la cuenta y la institu
 
 ### Docentes
 - `GET /api/my-academic/teacher/sections`: secciones asignadas al docente autenticado.
+- `GET /api/my-academic/teacher/schedule`: horario semanal de sus secciones asignadas.
 - `GET /api/my-academic/teacher/sections/{courseSectionId}/report`: reporte académico y de asistencia de una sección asignada.
 - `GET /api/my-academic/teacher/sections/{courseSectionId}/roster`: lista de matrículas activas y estudiantes de una sección asignada.
 - `GET /api/my-academic/teacher/sections/{courseSectionId}/evaluations`: evaluaciones de una sección asignada.
@@ -167,6 +182,7 @@ Las rutas docentes de autoservicio delimitan el acceso por la asignación vigent
 
 ### Tutores
 - `GET /api/my-academic/guardian/students`: estudiantes vinculados mediante una relación aprobada.
+- `GET /api/my-academic/guardian/students/{studentId}/schedule`: horario semanal de un estudiante vinculado y aprobado.
 - `GET /api/my-academic/guardian/students/{studentId}/sections/{courseSectionId}/results`: promedio ponderado e historial de evaluaciones publicadas del estudiante vinculado.
 - `GET /api/my-academic/guardian/students/{studentId}/sections/{courseSectionId}/attendance`: asistencia del estudiante vinculado.
 
