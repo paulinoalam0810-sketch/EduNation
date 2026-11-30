@@ -191,6 +191,54 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
         }
     }
 
+    [Fact]
+    public async Task StudentRole_WithExplicitlyGrantedSensitivePermissions_IsStillDenied()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var originalRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var studentRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "STUDENT");
+        var originalAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var dangerousCodes = new[] { "privacy.manage", "finance.read", "finance.payments.record" };
+        var injected = dangerousCodes
+            .Where(code => !db.InstitutionRolePermissions.Any(item =>
+                item.InstitutionId == InstitutionId && item.InstitutionRoleId == studentRole.Id && item.PermissionCode == code))
+            .Select(code => new InstitutionRolePermission(InstitutionId, studentRole.Id, code))
+            .ToArray();
+
+        try
+        {
+            db.InstitutionRolePermissions.AddRange(injected);
+            db.UserInstitutionRoles.Remove(originalAssignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, studentRole.Id));
+            membership.ChangeLegacyRole(studentRole.Name);
+            await db.SaveChangesAsync();
+
+            using var client = _factory.CreateAuthenticatedClient("Student", InstitutionId);
+            using var privacy = await client.GetAsync("/api/privacy/retention-policy");
+            using var finance = await client.GetAsync("/api/finance/settings");
+            using var payments = await client.PostAsJsonAsync("/api/finance/payments", new { amount = 1 });
+
+            Assert.Equal(HttpStatusCode.Forbidden, privacy.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, finance.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, payments.StatusCode);
+        }
+        finally
+        {
+            var assignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+            db.UserInstitutionRoles.Remove(assignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, originalRole.Id));
+            membership.ChangeLegacyRole(originalRole.Name);
+            db.InstitutionRolePermissions.RemoveRange(injected);
+            await db.SaveChangesAsync();
+        }
+    }
     private static async Task AssignRoleAsync(ApplicationDbContext db, string roleName)
     {
         var role = await db.InstitutionRoles.SingleAsync(item =>

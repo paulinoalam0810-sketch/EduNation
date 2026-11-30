@@ -30,15 +30,22 @@ public sealed class InstitutionRolesController : ControllerBase
         "students.read", "students.manage", "teachers.read", "teachers.manage",
         "courses.read", "courses.manage", "enrollments.read", "enrollments.manage",
         "attendance.read", "attendance.manage", "grades.read", "grades.manage",
-        "institution.members.read", "institution.members.manage", "roles.read", "roles.manage", "audit.read", "documents.read", "documents.manage"
+        "academic-periods.read", "academic-periods.manage", "finance.read",
+        "finance.settings.manage", "finance.charges.manage", "finance.payments.record",
+        "finance.adjustments.approve", "institution.settings.manage", "institution.members.read",
+        "institution.members.manage", "roles.read", "roles.manage", "audit.read",
+        "documents.read", "documents.manage", "privacy.manage"
     };
 
     private static readonly HashSet<string> TeacherRestrictedPermissions = new(StringComparer.Ordinal)
     {
         "students.read", "students.manage", "teachers.read", "teachers.manage",
-        "enrollments.read", "enrollments.manage", "attendance.read", "attendance.manage",
-        "grades.read", "grades.manage", "institution.members.read", "institution.members.manage",
-        "roles.read", "roles.manage", "audit.read", "documents.read", "documents.manage"
+        "courses.manage", "enrollments.read", "enrollments.manage", "attendance.read", "attendance.manage",
+        "grades.read", "grades.manage", "academic-periods.read", "academic-periods.manage",
+        "finance.read", "finance.settings.manage", "finance.charges.manage", "finance.payments.record",
+        "finance.adjustments.approve", "institution.settings.manage", "institution.members.read",
+        "institution.members.manage", "roles.read", "roles.manage", "audit.read",
+        "documents.read", "documents.manage", "privacy.manage"
     };
 
     private readonly IInstitutionRoleRepository _repository;

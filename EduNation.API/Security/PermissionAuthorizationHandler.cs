@@ -68,9 +68,13 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
             }
         }
 
-        var hasRestrictedAcademicRole = roles.Overlaps(["Student", "Teacher", "Guardian", "Parent"]);
-        if (hasRestrictedAcademicRole && !hasAdministrativeRole
-            && (requirement.PermissionCode is "grades.read" or "grades.manage" or "attendance.read" or "attendance.manage" || requirement.PermissionCode.StartsWith("documents.", StringComparison.Ordinal)))
+        // Learners and guardians only use identity-bound self-service routes.
+        // Teachers may read course catalog data; other access is section-scoped.
+        if (!hasAdministrativeRole && roles.Overlaps(["Student", "Guardian", "Parent"]))
+            return;
+
+        if (!hasAdministrativeRole && roles.Contains("Teacher")
+            && !string.Equals(requirement.PermissionCode, "courses.read", StringComparison.Ordinal))
             return;
 
         var hasPermission = await (
