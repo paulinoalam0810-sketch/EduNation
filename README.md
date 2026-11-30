@@ -150,7 +150,7 @@ La configuración de producción y sus variables obligatorias están documentada
 
 ### Estudiantes
 - `GET /api/my-academic/student/sections`: secciones activas del estudiante autenticado.
-- `GET /api/my-academic/student/sections/{courseSectionId}/results`: resultado propio en una sección.
+- `GET /api/my-academic/student/sections/{courseSectionId}/results`: promedio ponderado e historial detallado de evaluaciones publicadas, incluidas las pendientes.
 - `GET /api/my-academic/student/sections/{courseSectionId}/attendance`: resumen de asistencia propio.
 
 La identidad se resuelve mediante el correo confirmado de la cuenta y la institución activa; el cliente no puede indicar otro `studentId`.
@@ -167,7 +167,7 @@ Las rutas docentes de autoservicio delimitan el acceso por la asignación vigent
 
 ### Tutores
 - `GET /api/my-academic/guardian/students`: estudiantes vinculados mediante una relación aprobada.
-- `GET /api/my-academic/guardian/students/{studentId}/sections/{courseSectionId}/results`: resultados del estudiante vinculado.
+- `GET /api/my-academic/guardian/students/{studentId}/sections/{courseSectionId}/results`: promedio ponderado e historial de evaluaciones publicadas del estudiante vinculado.
 - `GET /api/my-academic/guardian/students/{studentId}/sections/{courseSectionId}/attendance`: asistencia del estudiante vinculado.
 
 ### Reportes institucionales
