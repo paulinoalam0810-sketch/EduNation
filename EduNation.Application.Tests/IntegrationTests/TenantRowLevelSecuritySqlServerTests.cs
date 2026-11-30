@@ -316,14 +316,19 @@ public sealed class TenantRowLevelSecuritySqlServerTests
             await setTenant.ExecuteNonQueryAsync();
         }
 
-        var adminBuilder = new SqlConnectionStringBuilder(connectionString)
+        var adminConnectionString = Environment.GetEnvironmentVariable("EDUNATION_SQLSERVER_ADMIN_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(adminConnectionString))
         {
-            IntegratedSecurity = true,
-            UserID = string.Empty,
-            Password = string.Empty
-        };
+            var adminBuilder = new SqlConnectionStringBuilder(connectionString)
+            {
+                IntegratedSecurity = true,
+                UserID = string.Empty,
+                Password = string.Empty
+            };
+            adminConnectionString = adminBuilder.ConnectionString;
+        }
         var protectedTables = new List<string>();
-        await using (var metadataConnection = new SqlConnection(adminBuilder.ConnectionString))
+        await using (var metadataConnection = new SqlConnection(adminConnectionString))
         {
             await metadataConnection.OpenAsync();
             await using var metadata = metadataConnection.CreateCommand();
