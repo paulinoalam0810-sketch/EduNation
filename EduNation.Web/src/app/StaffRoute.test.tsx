@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from './auth-context'
 import { StaffRoute } from './StaffRoute'
 
-function renderRoute(role: string) {
+function renderRoute(role: string, roles: string[] = []) {
   const auth: AuthContextValue = {
-    user: { id: 'test-user', email: 'user@example.test', roles: [], institutionId: 'institution-1', institutionRole: role },
+    user: { id: 'test-user', email: 'user@example.test', roles, institutionId: 'institution-1', institutionRole: role },
     isLoading: false,
     signIn: vi.fn() as AuthContextValue['signIn'],
     completeLogin: vi.fn(),
@@ -36,6 +36,11 @@ describe('StaffRoute', () => {
 
   it('allows institutional staff to access management modules', () => {
     renderRoute('Admin')
+    expect(screen.getByText('Gestión institucional')).toBeInTheDocument()
+  })
+
+  it('uses the active institution role when the account has other global roles', () => {
+    renderRoute('Admin', ['Student'])
     expect(screen.getByText('Gestión institucional')).toBeInTheDocument()
   })
 })
