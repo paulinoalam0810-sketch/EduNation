@@ -40,7 +40,7 @@ export function AppLayout() {
   const personalPortal = ['Student', 'Teacher', 'Guardian'].includes(user?.institutionRole ?? '')
     || (user?.roles.some(role => ['Student', 'Teacher', 'Guardian'].includes(role)) ?? false)
   const visibleNavigation = personalPortal
-    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/') }))
+    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/') })).filter(group => group.items.length > 0)
     : navigation
   const pageTitle = routeNames[location.pathname] ?? 'EduNation'
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? 'ED'
