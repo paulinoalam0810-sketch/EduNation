@@ -1,4 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthContext } from '../../app/auth-context'
+import { testAuthValue } from '../../test-auth-value'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +20,7 @@ const section = { id: 'section-1', courseId: 'course-1', institutionSubjectId: '
 const evaluation = { id: 'evaluation-1', courseSectionId: 'section-1', name: 'Examen parcial', description: null, maxScore: 100, weight: 30, evaluationDate: '2026-11-28', createdAt: '', isActive: true, isPublished: false, publishedAt: null }
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(<QueryClientProvider client={client}><GradesPage /></QueryClientProvider>)
+  return render(<AuthContext.Provider value={testAuthValue}><QueryClientProvider client={client}><GradesPage /></QueryClientProvider></AuthContext.Provider>)
 }
 async function chooseSection(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('option', { name: /Matemáticas/ })

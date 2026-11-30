@@ -24,3 +24,8 @@ export function useAuth() {
   if (!context) throw new Error('useAuth debe utilizarse dentro de AuthProvider.')
   return context
 }
+
+export function useActiveInstitutionId() {
+  const context = useContext(AuthContext)
+  return context?.user?.institutionId ?? ''
+}

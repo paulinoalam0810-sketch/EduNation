@@ -128,7 +128,9 @@ namespace EduNation.Application.Tests.Infrastructure
                 "students.read", "students.manage", "teachers.read", "teachers.manage",
                 "courses.read", "courses.manage", "enrollments.read", "enrollments.manage",
                 "attendance.read", "attendance.manage", "grades.read", "grades.manage",
-                "academic-periods.read", "academic-periods.manage", "audit.read"
+                "academic-periods.read", "academic-periods.manage", "audit.read",
+                "finance.read", "finance.charges.manage", "finance.payments.record",
+                "finance.adjustments.approve", "finance.settings.manage"
             };
             foreach (var code in permissionCodes)
             {
@@ -162,7 +164,8 @@ namespace EduNation.Application.Tests.Infrastructure
                     "OWNER" or "ADMIN" => permissionCodes,
                     "COORDINATOR" => permissionCodes.Where(code => code is
                         "students.read" or "teachers.read" or "courses.read" or "enrollments.read"
-                        or "attendance.read" or "attendance.manage" or "grades.read" or "academic-periods.read"),
+                        or "attendance.read" or "attendance.manage" or "grades.read" or "academic-periods.read"
+                        or "finance.read" or "finance.charges.manage" or "finance.payments.record"),
                     "TEACHER" => permissionCodes.Where(code => code == "courses.read"),
                     "TESTOPERATOR" => permissionCodes.Where(code =>
                         !code.StartsWith("institution.", StringComparison.Ordinal)

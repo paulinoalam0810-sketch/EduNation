@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -28,13 +29,19 @@ const dateFormatter = new Intl.DateTimeFormat('es-DO', {
 })
 
 export function StudentsPage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <StudentsPageContent key={activeInstitutionId} />
+}
+
+function StudentsPageContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [editingStudent, setEditingStudent] = useState<Student | null>(null)
   const queryClient = useQueryClient()
   const studentsQuery = useQuery({
-    queryKey: ['students', search, page],
+    queryKey: ['students', activeInstitutionId, search, page],
     queryFn: () => getStudents(search, page, 10),
   })
   const form = useForm<StudentFormValues>({
@@ -44,7 +51,7 @@ export function StudentsPage() {
   const createMutation = useMutation({
     mutationFn: (input: StudentInput) => createStudent(input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['students'] })
+      await queryClient.invalidateQueries({ queryKey: ['students', activeInstitutionId] })
       form.reset()
       setEditingStudent(null)
       setShowCreateForm(false)
@@ -55,7 +62,7 @@ export function StudentsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, input }: { id: string; input: StudentInput }) => updateStudent(id, input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['students'] })
+      await queryClient.invalidateQueries({ queryKey: ['students', activeInstitutionId] })
       form.reset()
       setEditingStudent(null)
       setShowCreateForm(false)
@@ -63,7 +70,7 @@ export function StudentsPage() {
   })
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => deactivateStudent(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['students'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['students', activeInstitutionId] }),
   })
 
   const result = studentsQuery.data

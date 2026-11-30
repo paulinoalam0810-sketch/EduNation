@@ -1,30 +1,37 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { AlertCircle, ArrowLeft, ClipboardList, Plus, X } from 'lucide-react'
 import { getAcademicPeriods } from '../academics/academics-api'
 import { getSectionCourses } from '../academics/course-sections-api'
 import { cancelEnrollment, createEnrollment, getEnrollmentHistory, getEnrollmentSections, getEnrollmentStudents, getEnrollments, type Enrollment } from './enrollments-api'
 
 export function EnrollmentsPage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <EnrollmentsPageContent key={activeInstitutionId} />
+}
+
+function EnrollmentsPageContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [showForm, setShowForm] = useState(false)
   const [studentSearch, setStudentSearch] = useState('')
   const [selectedPeriod, setSelectedPeriod] = useState('')
   const [selectedSection, setSelectedSection] = useState('')
   const [historyEnrollment, setHistoryEnrollment] = useState<string | null>(null)
   const client = useQueryClient()
-  const studentsQ = useQuery({ queryKey: ['enrollment-students', studentSearch], queryFn: () => getEnrollmentStudents(studentSearch) })
-  const sectionsQ = useQuery({ queryKey: ['enrollment-sections'], queryFn: getEnrollmentSections })
-  const periodsQ = useQuery({ queryKey: ['section-periods'], queryFn: getAcademicPeriods })
-  const coursesQ = useQuery({ queryKey: ['section-courses'], queryFn: getSectionCourses })
-  const enrollmentsQ = useQuery({ queryKey: ['enrollments'], queryFn: getEnrollments })
-  const historyQ = useQuery({ queryKey: ['enrollment-history', historyEnrollment], queryFn: () => getEnrollmentHistory(historyEnrollment!), enabled: !!historyEnrollment })
+  const studentsQ = useQuery({ queryKey: ['enrollment-students', activeInstitutionId, studentSearch], queryFn: () => getEnrollmentStudents(studentSearch) })
+  const sectionsQ = useQuery({ queryKey: ['enrollment-sections', activeInstitutionId], queryFn: getEnrollmentSections })
+  const periodsQ = useQuery({ queryKey: ['enrollment-periods', activeInstitutionId], queryFn: getAcademicPeriods })
+  const coursesQ = useQuery({ queryKey: ['section-courses', activeInstitutionId], queryFn: getSectionCourses })
+  const enrollmentsQ = useQuery({ queryKey: ['enrollments', activeInstitutionId], queryFn: getEnrollments })
+  const historyQ = useQuery({ queryKey: ['enrollment-history', activeInstitutionId, historyEnrollment], queryFn: () => getEnrollmentHistory(historyEnrollment!), enabled: !!historyEnrollment })
 
   const createMutation = useMutation({
     mutationFn: ({ studentId, sectionId }: { studentId: string; sectionId: string }) => createEnrollment(studentId, sectionId),
-    onSuccess: async () => { await client.invalidateQueries({ queryKey: ['enrollments'] }); setShowForm(false); setSelectedSection('') },
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: ['enrollments', activeInstitutionId] }); setShowForm(false); setSelectedSection('') },
   })
-  const cancelMutation = useMutation({ mutationFn: cancelEnrollment, onSuccess: () => client.invalidateQueries({ queryKey: ['enrollments'] }) })
+  const cancelMutation = useMutation({ mutationFn: cancelEnrollment, onSuccess: () => client.invalidateQueries({ queryKey: ['enrollments', activeInstitutionId] }) })
 
   const students = studentsQ.data?.items ?? []
   const sections = (sectionsQ.data ?? []).filter((section) => section.isActive)

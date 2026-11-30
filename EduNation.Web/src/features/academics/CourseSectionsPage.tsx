@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { AlertCircle, ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
   createCourseSection, deactivateCourseSection, getCourseSections, getInstitutionSubjects,
@@ -9,28 +10,34 @@ import {
 } from './course-sections-api'
 
 export function CourseSectionsPage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <CourseSectionsPageContent key={activeInstitutionId} />
+}
+
+function CourseSectionsPageContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<CourseSection | null>(null)
   const [periodFilter, setPeriodFilter] = useState('')
   const queryClient = useQueryClient()
-  const sectionsQuery = useQuery({ queryKey: ['course-sections'], queryFn: getCourseSections })
-  const subjectsQuery = useQuery({ queryKey: ['institution-subjects'], queryFn: getInstitutionSubjects })
-  const coursesQuery = useQuery({ queryKey: ['section-courses'], queryFn: getSectionCourses })
-  const periodsQuery = useQuery({ queryKey: ['section-periods'], queryFn: getSectionPeriods })
-  const teachersQuery = useQuery({ queryKey: ['section-teachers'], queryFn: getSectionTeachers })
+  const sectionsQuery = useQuery({ queryKey: ['course-sections', activeInstitutionId], queryFn: getCourseSections })
+  const subjectsQuery = useQuery({ queryKey: ['institution-subjects', activeInstitutionId], queryFn: getInstitutionSubjects })
+  const coursesQuery = useQuery({ queryKey: ['section-courses', activeInstitutionId], queryFn: getSectionCourses })
+  const periodsQuery = useQuery({ queryKey: ['section-periods', activeInstitutionId], queryFn: getSectionPeriods })
+  const teachersQuery = useQuery({ queryKey: ['section-teachers', activeInstitutionId], queryFn: getSectionTeachers })
 
   const saveMutation = useMutation({
     mutationFn: (input: CourseSectionInput) => editing
       ? updateCourseSection(editing.id, input)
       : createCourseSection(input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['course-sections'] })
+      await queryClient.invalidateQueries({ queryKey: ['course-sections', activeInstitutionId] })
       closeForm()
     },
   })
   const deactivateMutation = useMutation({
     mutationFn: deactivateCourseSection,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['course-sections'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['course-sections', activeInstitutionId] }),
   })
 
   const sections = sectionsQuery.data ?? []

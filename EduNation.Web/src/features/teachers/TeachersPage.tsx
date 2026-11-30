@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -16,13 +17,19 @@ const teacherSchema = z.object({
 type TeacherFormValues = z.infer<typeof teacherSchema>
 
 export function TeachersPage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <TeachersPageContent key={activeInstitutionId} />
+}
+
+function TeachersPageContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null)
   const queryClient = useQueryClient()
   const teachersQuery = useQuery({
-    queryKey: ['teachers', search, page],
+    queryKey: ['teachers', activeInstitutionId, search, page],
     queryFn: () => getTeachers(search, page, 10),
   })
   const form = useForm<TeacherFormValues>({
@@ -33,7 +40,7 @@ export function TeachersPage() {
   const createMutation = useMutation({
     mutationFn: (input: TeacherInput) => createTeacher(input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['teachers'] })
+      await queryClient.invalidateQueries({ queryKey: ['teachers', activeInstitutionId] })
       closeForm()
       setPage(1)
     },
@@ -41,13 +48,13 @@ export function TeachersPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, input }: { id: string; input: TeacherInput }) => updateTeacher(id, input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['teachers'] })
+      await queryClient.invalidateQueries({ queryKey: ['teachers', activeInstitutionId] })
       closeForm()
     },
   })
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => deactivateTeacher(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['teachers'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['teachers', activeInstitutionId] }),
   })
 
   const result = teachersQuery.data

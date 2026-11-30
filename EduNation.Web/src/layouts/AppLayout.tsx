@@ -5,7 +5,7 @@ import { canManageInstitutionMembers } from '../features/institutions/institutio
 import { apiRequest, type InstitutionOption } from '../services/api'
 import {
   Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap,
-  LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Users, UserRound, X,
+  LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Users, UserRound, Wallet, X,
 } from 'lucide-react'
 
 const navigation = [
@@ -21,10 +21,11 @@ const navigation = [
       { label: 'Calificaciones', to: '/grades', icon: Activity },
     ],
   },
+  { label: 'GESTIÓN FINANCIERA', items: [{ label: 'Finanzas', to: '/finance', icon: Wallet }] },
 ]
 const routeNames: Record<string, string> = {
   '/': 'Panel principal', '/students': 'Estudiantes', '/teachers': 'Docentes',
-  '/academics': 'Académico', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones',
+  '/academics': 'Académico', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/finance': 'Finanzas',
   '/institution': 'Institución', '/institution/members': 'Miembros y accesos', '/institution/roles': 'Roles y permisos',
 }
 

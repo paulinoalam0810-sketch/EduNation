@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { AlertCircle, BookOpenCheck, ClipboardList, Save } from 'lucide-react'
 import { getCourseSections, getSectionCourses, getSectionPeriods, type CourseSection } from '../academics/course-sections-api'
 import { getStudents, type Student } from '../students/students-api'
@@ -24,6 +25,12 @@ const emptyForm = (sectionId: string): EvaluationInput => ({
 })
 
 export function GradesPage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <GradesPageContent key={activeInstitutionId} />
+}
+
+function GradesPageContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [sectionId, setSectionId] = useState('')
   const [evaluationId, setEvaluationId] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -31,14 +38,14 @@ export function GradesPage() {
   const [drafts, setDrafts] = useState<Record<string, { score: string; comments: string }>>({})
   const client = useQueryClient()
 
-  const sectionsQ = useQuery({ queryKey: ['grades-sections'], queryFn: getCourseSections })
-  const coursesQ = useQuery({ queryKey: ['grades-courses'], queryFn: getSectionCourses })
-  const periodsQ = useQuery({ queryKey: ['grades-periods'], queryFn: getSectionPeriods })
-  const studentsQ = useQuery({ queryKey: ['grades-students'], queryFn: getAllStudents })
-  const evaluationsQ = useQuery({ queryKey: ['grades-evaluations', sectionId], queryFn: () => getEvaluations(sectionId), enabled: !!sectionId })
-  const enrollmentsQ = useQuery({ queryKey: ['grades-enrollments', sectionId], queryFn: () => getSectionEnrollmentsForGrades(sectionId), enabled: !!sectionId })
-  const gradesQ = useQuery({ queryKey: ['evaluation-grades', evaluationId], queryFn: () => getEvaluationGrades(evaluationId), enabled: !!evaluationId })
-  const reportQ = useQuery({ queryKey: ['grades-report', sectionId], queryFn: () => getSectionAcademicReport(sectionId), enabled: !!sectionId })
+  const sectionsQ = useQuery({ queryKey: ['grades-sections', activeInstitutionId], queryFn: getCourseSections })
+  const coursesQ = useQuery({ queryKey: ['grades-courses', activeInstitutionId], queryFn: getSectionCourses })
+  const periodsQ = useQuery({ queryKey: ['grades-periods', activeInstitutionId], queryFn: getSectionPeriods })
+  const studentsQ = useQuery({ queryKey: ['grades-students', activeInstitutionId], queryFn: getAllStudents })
+  const evaluationsQ = useQuery({ queryKey: ['grades-evaluations', activeInstitutionId, sectionId], queryFn: () => getEvaluations(sectionId), enabled: !!sectionId })
+  const enrollmentsQ = useQuery({ queryKey: ['grades-enrollments', activeInstitutionId, sectionId], queryFn: () => getSectionEnrollmentsForGrades(sectionId), enabled: !!sectionId })
+  const gradesQ = useQuery({ queryKey: ['evaluation-grades', activeInstitutionId, evaluationId], queryFn: () => getEvaluationGrades(evaluationId), enabled: !!evaluationId })
+  const reportQ = useQuery({ queryKey: ['grades-report', activeInstitutionId, sectionId], queryFn: () => getSectionAcademicReport(sectionId), enabled: !!sectionId })
 
   const sections = (sectionsQ.data ?? []).filter(section => section.isActive)
   const courses = coursesQ.data ?? []
@@ -61,7 +68,7 @@ export function GradesPage() {
   const createMutation = useMutation({
     mutationFn: () => createEvaluation(form),
     onSuccess: async evaluation => {
-      await client.invalidateQueries({ queryKey: ['grades-evaluations', sectionId] })
+      await client.invalidateQueries({ queryKey: ['grades-evaluations', activeInstitutionId, sectionId] })
       setEvaluationId(evaluation.id)
       setShowForm(false)
       setForm(emptyForm(sectionId))
@@ -92,8 +99,8 @@ export function GradesPage() {
     onSuccess: () => setDrafts({}),
     onSettled: async () => {
       await Promise.all([
-        client.invalidateQueries({ queryKey: ['evaluation-grades', evaluationId] }),
-        client.invalidateQueries({ queryKey: ['grades-report', sectionId] }),
+        client.invalidateQueries({ queryKey: ['evaluation-grades', activeInstitutionId, evaluationId] }),
+        client.invalidateQueries({ queryKey: ['grades-report', activeInstitutionId, sectionId] }),
       ])
     },
   })
@@ -101,8 +108,8 @@ export function GradesPage() {
     mutationFn: () => publishEvaluation(evaluationId),
     onSuccess: async () => {
       await Promise.all([
-        client.invalidateQueries({ queryKey: ['grades-evaluations', sectionId] }),
-        client.invalidateQueries({ queryKey: ['grades-report', sectionId] }),
+        client.invalidateQueries({ queryKey: ['grades-evaluations', activeInstitutionId, sectionId] }),
+        client.invalidateQueries({ queryKey: ['grades-report', activeInstitutionId, sectionId] }),
       ])
     },
   })

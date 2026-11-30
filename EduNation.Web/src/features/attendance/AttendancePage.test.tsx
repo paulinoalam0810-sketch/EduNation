@@ -1,4 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthContext } from '../../app/auth-context'
+import { testAuthValue } from '../../test-auth-value'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,11 +17,11 @@ vi.mock('../academics/course-sections-api', () => ({ getCourseSections: vi.fn(),
 vi.mock('../students/students-api', () => ({ getStudents: vi.fn() }))
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  client.setQueryData(['attendance-sections'], [{ id: 'section-1', courseId: 'course-1', institutionSubjectId: 'subject-1', academicPeriodId: 'period-1', teacherId: null, code: 'MAT-A', name: 'Grupo A', capacity: 20, createdAt: '', isActive: true }])
-  client.setQueryData(['attendance-periods'], [{ id: 'period-1', name: '2026-2027', code: '26-27', isActive: true }])
-  client.setQueryData(['attendance-courses'], [{ id: 'course-1', name: 'Matemáticas', code: 'MAT', isActive: true }])
-  client.setQueryData(['attendance-students'], [{ id: 'student-1', firstName: 'Ana', lastName: 'Pérez', email: 'ana@example.com', dateOfBirth: '2010-01-01', createdAt: '', isActive: true }])
-  return render(<QueryClientProvider client={client}><AttendancePage /></QueryClientProvider>)
+  client.setQueryData(['attendance-sections', 'test-institution'], [{ id: 'section-1', courseId: 'course-1', institutionSubjectId: 'subject-1', academicPeriodId: 'period-1', teacherId: null, code: 'MAT-A', name: 'Grupo A', capacity: 20, createdAt: '', isActive: true }])
+  client.setQueryData(['attendance-periods', 'test-institution'], [{ id: 'period-1', name: '2026-2027', code: '26-27', isActive: true }])
+  client.setQueryData(['attendance-courses', 'test-institution'], [{ id: 'course-1', name: 'Matemáticas', code: 'MAT', isActive: true }])
+  client.setQueryData(['attendance-students', 'test-institution'], [{ id: 'student-1', firstName: 'Ana', lastName: 'Pérez', email: 'ana@example.com', dateOfBirth: '2010-01-01', createdAt: '', isActive: true }])
+  return render(<AuthContext.Provider value={testAuthValue}><QueryClientProvider client={client}><AttendancePage /></QueryClientProvider></AuthContext.Provider>)
 }
 describe('AttendancePage', () => {
   beforeEach(() => {

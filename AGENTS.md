@@ -1,50 +1,66 @@
 # EduNation agent instructions
 
-## Project and structure
+## Project and product scope
 
-EduNation is currently a student-management REST API. Treat only the features present in this repository as implemented; do not describe planned education modules as available.
+EduNation is a multi-tenant education-management platform for schools and other education institutions. It is not limited to a student-management REST API. Treat only behavior present in the repository as implemented; keep planned modules clearly distinguished from working features.
+
+The repository currently includes:
+- Multi-institution identity, memberships, active-institution roles, permissions, invitations and tenant isolation.
+- Student, teacher, guardian and institution administration.
+- Academic periods, courses, campuses, education levels, subjects, course sections and enrollments.
+- Attendance sessions and records, evaluations, grades, publication and academic reports.
+- Student, teacher and guardian portals, including approved guardian-student relationships.
+- Audit history, email outbox and institution-scoped financial settings, fee concepts, charges, adjustments, payments, receipts and statements.
+
+Do not describe future HR/payroll, library, transport, inventory, subscriptions, custom domains or production hosting as implemented until their code, tests and operational setup exist.
+
+## Solution structure and technologies
 
 - `EduNation.slnx`: solution entry point.
-- `EduNation.Domain`: `Student` entity and domain validation rules.
-- `EduNation.Application`: use cases, persistence abstractions, search criteria and response models; references Domain.
-- `EduNation.Infrastructure`: EF Core `ApplicationDbContext`, entity configuration and repository implementations. The folder is spelled `Infraestructure`; the assembly and namespaces use `Infrastructure`.
-- `EduNation.API`: ASP.NET Core controllers, dependency-injection composition root, exception handling and SQL Server setup.
-- `EduNation.Application.Tests`: xUnit unit and integration tests; integration tests use SQLite in memory through `CustomWebApplicationFactory`.
+- `EduNation.Domain`: domain entities, invariants and enums; no framework dependencies.
+- `EduNation.Application`: use cases, services, contracts and persistence abstractions.
+- `EduNation.Infrastructure`: EF Core `ApplicationDbContext`, SQL Server mappings, migrations, repositories and persistence services.
+- `EduNation.API`: ASP.NET Core controllers, authentication/authorization, tenant middleware, exception handling, background services and dependency-injection composition.
+- `EduNation.Application.Tests`: xUnit unit/integration tests, Moq, SQLite in-memory tests and opt-in SQL Server integration tests.
+- `EduNation.Web`: React, TypeScript, Vite, TanStack Query, Vitest and Playwright.
 
-Technologies verified in the projects: C#, .NET 10, ASP.NET Core Web API, EF Core 10, SQL Server for production persistence, SQLite for integration tests, xUnit and Moq.
+Production persistence uses SQL Server. SQLite is used for portable integration tests. SQL Server-specific row-level-security, session-context and least-privilege tests run against a disposable SQL Server instance in CI.
 
 ## Code conventions
 
-- Preserve the existing project, namespace, folder and endpoint names.
-- Follow the existing block-scoped namespace and brace style; keep nullable reference types and implicit usings enabled.
+- Preserve existing project, namespace, folder and endpoint names.
+- Follow the existing nullable-reference-type, implicit-using and formatting conventions.
 - Name asynchronous methods with the `Async` suffix and pass `CancellationToken` through asynchronous boundaries.
-- Keep HTTP request binding and HTTP-specific validation in API. Keep use-case criteria, orchestration and response mapping in Application.
-- Keep `StudentResponse` as the student response DTO. Avoid adding mapping packages or other dependencies without approval.
-- Treat the user's request as authorization for the requested behavior. Use judgment for routine implementation details; ask only when a material product decision is unclear, a significant risk emerges, or the work would expand beyond the request. Keep changes focused and do not refactor unrelated code.
+- Keep HTTP binding and HTTP-specific concerns in API. Keep business invariants and orchestration in Domain/Application. Keep EF Core and provider-specific behavior in Infrastructure.
+- Do not expose `IQueryable`, `DbContext`, EF Core types or persistence implementation details outside Infrastructure.
+- Avoid new dependencies and unrelated refactors unless they are needed for the approved scope.
+- Prefer Postman-compatible HTTP contracts and clear ProblemDetails responses.
 
-## Clean Architecture rules
+## Multi-tenancy and security
 
-- Domain must not depend on Application, Infrastructure, API, EF Core or ASP.NET Core.
-- Application may depend on Domain and its own abstractions. It must not depend on Infrastructure, EF Core or ASP.NET Core.
-- Infrastructure implements Application persistence abstractions and owns EF Core queries, mappings and provider-specific code. Do not expose `IQueryable`, `DbContext`, or EF Core types outside Infrastructure.
-- API is the composition root and HTTP boundary. It may depend on Application and Infrastructure; controllers delegate business work to use cases.
-- Keep production SQL Server configuration separate from the SQLite test factory. Do not change database schema or add migrations without explicit scope.
+- Institution-scoped records must be filtered and written under the active institution context.
+- Authorization must respect the active institution membership role; never infer access from a role held only in another institution.
+- Preserve both application-level tenant filters and SQL Server row-level security. Test cross-institution reads and writes.
+- Keep composite foreign keys and unique indexes institution-scoped where the domain requires them.
+- Never expose SQL exceptions, provider details, connection strings, secrets, tokens, certificates or sensitive student data in responses, logs or commits.
+- Payments, allocations, approved adjustments and audit history are append-only where the domain rules require immutability.
+- Completed payments must not be annulled or refunded. Do not introduce cheque or online-payment processing without an explicit product decision.
+- Do not apply migrations to the user's shared/local EduNation database as part of routine validation. Use SQLite tests or a disposable SQL Server database/CI environment.
 
-## Required implementation and review flow
+## Implementation and review flow
 
-1. Inspect the solution, relevant files, current Git status, and existing tests before planning changes. Preserve all pre-existing user changes.
-2. Have Architect assess cross-layer impact and propose the smallest design when a task spans layers or changes a contract. Resolve material, blocking product ambiguity before dependent implementation; do not pause for routine design choices.
-3. Have Developer implement only the approved scope and add/update tests for behavior changed by that scope.
-4. Have QA run the applicable test suite and build; use the sequential commands below for full validation in this solution. QA identifies and documents failures with reproduction evidence and does not change production code.
-5. The main agent analyzes QA's results and assigns authorized corrections to Developer. Developer implements those corrections, then QA reruns the affected tests and any other required validation.
-6. Have Code Reviewer perform one independent, read-only review of the full diff, including new untracked files. The main agent triages findings; fix confirmed defects and material risks, while recording non-blocking suggestions without starting another broad review cycle. After a fix, request one targeted recheck of the changed area when needed.
-7. Run `git diff --check` for unstaged changes and `git diff --cached --check` for staged changes, inspect `git status --short`, and report files changed, validation results, and remaining risks. Do not claim completion while required validation fails.
+1. Inspect the solution, relevant files, current Git status, tracked diff and untracked files. Preserve all existing user work.
+2. For cross-layer or contract changes, assess dependency impact, security, compatibility and test requirements before implementation. Resolve material product ambiguity; do not pause for routine design choices.
+3. Implement the smallest approved scope in the correct Clean Architecture layers and add tests for normal, invalid, unauthorized and cross-tenant behavior.
+4. Run the applicable tests and build. For full validation use the sequential commands below; parallel project-reference builds have been unreliable in this repository.
+5. Review the complete diff, including new files, migrations, SQL scripts and frontend behavior. Fix confirmed defects and material risks.
+6. Run whitespace checks, inspect final Git status and report changed behavior, test results and remaining risks. Do not claim completion while required validation fails.
 
-For independent read-only investigations, the coordinator may delegate in parallel. Do not run concurrent edits against shared files. A single Developer owns implementation; QA and Reviewer work after the implementation is available.
+Do not run concurrent edits against shared files. A single implementation owner should make changes; test execution and independent read-only review should follow a stable diff.
 
 ## Build and test commands
 
-Run from the repository root. Sequential MSBuild completed successfully for this solution; use these commands for full validation, especially when parallel project-reference resolution fails. The build command restores NuGet packages automatically:
+Run from the repository root:
 
 ```powershell
 dotnet build EduNation.slnx -m:1 /p:BuildInParallel=false
@@ -53,24 +69,25 @@ git diff --check
 git diff --cached --check
 ```
 
-The existing EF migration command is:
+Frontend validation from `EduNation.Web`:
+
+```powershell
+npm test -- --run
+npm run lint
+npm run build
+```
+
+The EF migration command is:
 
 ```powershell
 dotnet ef database update --project EduNation.Infrastructure/EduNation.Infrastructure.csproj --startup-project EduNation.API/EduNation.API.csproj
 ```
 
-Do not run migrations against a real or shared database unless the user specifically authorizes it.
-
-## Security
-
-- Never commit or print passwords, connection strings with credentials, API keys, tokens, certificates, or local secrets. Do not add real credentials to tracked configuration.
-- Use EF Core parameterized LINQ queries; do not build SQL from user input.
-- Validate external input at the API boundary and preserve application-level invariants.
-- Do not expose SQL exceptions, provider details, connection strings, or sensitive student data in API errors or logs.
-- Do not add authentication, authorization, encryption, or other security behavior unless it exists in the requested scope and is approved.
+Use a dedicated migration connection for schema changes. Never use the runtime application SQL principal to apply migrations.
 
 ## Git restrictions
 
-- Read-only commands such as `git status`, `git diff`, `git diff --cached`, `git log`, `git diff --check`, and `git diff --cached --check` are allowed for inspection.
-- Never run `git add`, `git commit`, `git push`, `git pull`, `git merge`, `git rebase`, `git reset`, `git clean`, `git restore`, or checkout/discard operations unless the user explicitly authorizes that specific operation.
-- Never force-push or discard user changes. Do not stage unrelated files. Do not infer permission to commit or synchronize from a request to implement or review code.
+- Read-only Git inspection is allowed.
+- Never stage, commit, push, pull, merge, rebase, reset, clean, restore or discard changes unless the user has explicitly authorized that specific operation.
+- Never force-push or overwrite remote work. Do not stage unrelated files, screenshots, generated output, local settings or secrets.
+- Verify the exact files to be staged and synchronized before any Git write operation.

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { AlertCircle, CalendarCheck, ClipboardCheck, Save } from 'lucide-react'
 import { getSectionCourses, getSectionPeriods, getCourseSections, type CourseSection } from '../academics/course-sections-api'
 import { getStudents, type Student } from '../students/students-api'
@@ -26,6 +27,12 @@ async function getAllStudents(): Promise<Student[]> {
 }
 
 export function AttendancePage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <AttendancePageContent key={activeInstitutionId} />
+}
+
+function AttendancePageContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [sectionId, setSectionId] = useState('')
   const [date, setDate] = useState(localDate)
   const [sessionId, setSessionId] = useState('')
@@ -34,14 +41,14 @@ export function AttendancePage() {
   const [drafts, setDrafts] = useState<Record<string, AttendanceStatus>>({})
   const client = useQueryClient()
 
-  const sectionsQ = useQuery({ queryKey: ['attendance-sections'], queryFn: getCourseSections })
-  const periodsQ = useQuery({ queryKey: ['attendance-periods'], queryFn: getSectionPeriods })
-  const coursesQ = useQuery({ queryKey: ['attendance-courses'], queryFn: getSectionCourses })
-  const studentsQ = useQuery({ queryKey: ['attendance-students'], queryFn: getAllStudents })
-  const enrollmentsQ = useQuery({ queryKey: ['attendance-enrollments', sectionId], queryFn: () => getSectionEnrollments(sectionId), enabled: !!sectionId })
-  const sessionsQ = useQuery({ queryKey: ['attendance-sessions', sectionId, date], queryFn: () => getAttendanceSessions(sectionId, date), enabled: !!sectionId && !!date })
-  const attendanceQ = useQuery({ queryKey: ['section-attendance', sectionId, date], queryFn: () => getSectionAttendance(sectionId, date), enabled: !!sectionId && !!date })
-  const summaryQ = useQuery({ queryKey: ['attendance-summary', sectionId], queryFn: () => getSectionAttendanceSummary(sectionId), enabled: !!sectionId })
+  const sectionsQ = useQuery({ queryKey: ['attendance-sections', activeInstitutionId], queryFn: getCourseSections })
+  const periodsQ = useQuery({ queryKey: ['attendance-periods', activeInstitutionId], queryFn: getSectionPeriods })
+  const coursesQ = useQuery({ queryKey: ['attendance-courses', activeInstitutionId], queryFn: getSectionCourses })
+  const studentsQ = useQuery({ queryKey: ['attendance-students', activeInstitutionId], queryFn: getAllStudents })
+  const enrollmentsQ = useQuery({ queryKey: ['attendance-enrollments', activeInstitutionId, sectionId], queryFn: () => getSectionEnrollments(sectionId), enabled: !!sectionId })
+  const sessionsQ = useQuery({ queryKey: ['attendance-sessions', activeInstitutionId, sectionId, date], queryFn: () => getAttendanceSessions(sectionId, date), enabled: !!sectionId && !!date })
+  const attendanceQ = useQuery({ queryKey: ['section-attendance', activeInstitutionId, sectionId, date], queryFn: () => getSectionAttendance(sectionId, date), enabled: !!sectionId && !!date })
+  const summaryQ = useQuery({ queryKey: ['attendance-summary', activeInstitutionId, sectionId], queryFn: () => getSectionAttendanceSummary(sectionId), enabled: !!sectionId })
 
   const sections = (sectionsQ.data ?? []).filter((section) => section.isActive)
   const periods = periodsQ.data ?? []
@@ -71,7 +78,7 @@ export function AttendancePage() {
     mutationFn: () => createAttendanceSession({ courseSectionId: sectionId, sessionDate: date, startTime, topic: topic.trim() || null }),
     onSuccess: async (session) => {
       setSessionId(session.id)
-      await client.invalidateQueries({ queryKey: ['attendance-sessions', sectionId, date] })
+      await client.invalidateQueries({ queryKey: ['attendance-sessions', activeInstitutionId, sectionId, date] })
     },
   })
   const saveMutation = useMutation({
@@ -92,8 +99,8 @@ export function AttendancePage() {
     },
     onSettled: async () => {
       await Promise.all([
-        client.invalidateQueries({ queryKey: ['section-attendance', sectionId, date] }),
-        client.invalidateQueries({ queryKey: ['attendance-summary', sectionId] }),
+        client.invalidateQueries({ queryKey: ['section-attendance', activeInstitutionId, sectionId, date] }),
+        client.invalidateQueries({ queryKey: ['attendance-summary', activeInstitutionId, sectionId] }),
       ])
     },
   })

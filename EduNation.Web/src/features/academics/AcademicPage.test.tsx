@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { TestAuthProvider } from '../../test-utils'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +19,7 @@ vi.mock('./academics-api', () => ({
 
 function renderAcademicPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(<MemoryRouter><QueryClientProvider client={client}><AcademicPage /></QueryClientProvider></MemoryRouter>)
+  return render(<TestAuthProvider><MemoryRouter><QueryClientProvider client={client}><AcademicPage /></QueryClientProvider></MemoryRouter></TestAuthProvider>)
 }
 
 describe('AcademicPage', () => {

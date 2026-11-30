@@ -99,7 +99,37 @@ public sealed class SqlServerApplicationPrincipalTests
                 HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'INSERT'),
                 HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'UPDATE'),
                 HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'DELETE'),
-                HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'ALTER');
+                HAS_PERMS_BY_NAME('dbo.EmailOutboxMessages', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.FeeConcepts', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.FeeConcepts', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.FeeConcepts', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.FeeConcepts', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.FeeConcepts', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionFinanceSettings', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionFinanceSettings', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionFinanceSettings', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionFinanceSettings', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionFinanceSettings', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.StudentCharges', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.StudentCharges', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.StudentCharges', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.StudentCharges', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.StudentCharges', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'ALTER');
             """;
 
         await using var reader = await command.ExecuteReaderAsync();
@@ -160,6 +190,10 @@ public sealed class SqlServerApplicationPrincipalTests
         Assert.Equal(1, reader.GetInt32(61));
         Assert.Equal(1, reader.GetInt32(62));
         Assert.True(reader.IsDBNull(63) || reader.GetInt32(63) == 0);
+        foreach (var ordinal in new[] { 64, 65, 66, 69, 70, 71, 74, 75, 76, 79, 80, 84, 85, 89, 90 })
+            Assert.Equal(1, reader.GetInt32(ordinal));
+        foreach (var ordinal in new[] { 67, 68, 72, 73, 77, 78, 81, 82, 83, 86, 87, 88, 91, 92, 93 })
+            Assert.True(reader.IsDBNull(ordinal) || reader.GetInt32(ordinal) == 0);
     }
 
 [SqlServerApplicationPrincipalFact]

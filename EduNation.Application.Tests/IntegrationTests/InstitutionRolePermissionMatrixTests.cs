@@ -36,7 +36,8 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             ["academic-periods.read"] = ["/api/academic-periods"],
             ["enrollments.read"] = ["/api/enrollments"],
             ["attendance.read"] = ["/api/attendances/search"],
-            ["grades.read"] = ["/api/grades/search"]
+            ["grades.read"] = ["/api/grades/search"],
+            ["finance.read"] = ["/api/finance/settings", "/api/finance/fee-concepts"]
         };
 
         var expectedPermissions = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
@@ -45,7 +46,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             ["Admin"] = endpoints.Keys.ToHashSet(StringComparer.Ordinal),
             ["Coordinator"] = new HashSet<string>(
                 ["students.read", "teachers.read", "courses.read", "enrollments.read",
-                 "attendance.read", "grades.read", "academic-periods.read"], StringComparer.Ordinal),
+                 "attendance.read", "grades.read", "academic-periods.read", "finance.read"], StringComparer.Ordinal),
             ["Teacher"] = new HashSet<string>(["courses.read"], StringComparer.Ordinal),
             ["Student"] = new HashSet<string>(StringComparer.Ordinal),
             ["Guardian"] = new HashSet<string>(StringComparer.Ordinal)
@@ -103,14 +104,19 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             ("attendance.manage", HttpMethod.Put, $"/api/attendances/{missingId}", "0"),
             ("grades.manage", HttpMethod.Put, $"/api/grades/{missingId}", """{"score":1,"comments":"Permission probe"}"""),
             ("academic-periods.manage", HttpMethod.Put, $"/api/academic-periods/{missingId}", """{"name":"Permission probe"}"""),
-            ("academic-periods.manage", HttpMethod.Delete, $"/api/academic-periods/{missingId}", null)
+            ("academic-periods.manage", HttpMethod.Delete, $"/api/academic-periods/{missingId}", null),
+            ("finance.settings.manage", HttpMethod.Put, "/api/finance/settings", """{"currencyCode":"DOP"}"""),
+            ("finance.charges.manage", HttpMethod.Post, "/api/finance/fee-concepts", """{"code":"MATRIX_$ROLE$","name":"Permission matrix","category":0,"defaultAmount":100,"description":null}"""),
+            ("finance.charges.manage", HttpMethod.Post, "/api/finance/charges", $$"""{"studentId":"{{missingId}}","feeConceptId":"{{missingId}}","academicPeriodId":null,"description":"Probe","amount":100,"dueDate":"2026-11-30"}"""),
+            ("finance.payments.record", HttpMethod.Post, "/api/finance/payments", $$"""{"studentId":"{{missingId}}","paymentDate":"2026-11-30","amount":1,"method":0,"allocations":[],"reference":null,"notes":null}"""),
+            ("finance.adjustments.approve", HttpMethod.Post, $"/api/finance/charges/{missingId}/adjustments", """{"type":0,"amount":1,"reason":"Permission matrix probe"}""")
         };
 
         var expectedManagePermissions = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
         {
             ["Owner"] = writeActions.Select(action => action.Permission).ToHashSet(StringComparer.Ordinal),
             ["Admin"] = writeActions.Select(action => action.Permission).ToHashSet(StringComparer.Ordinal),
-            ["Coordinator"] = new HashSet<string>(["attendance.manage"], StringComparer.Ordinal),
+            ["Coordinator"] = new HashSet<string>(["attendance.manage", "finance.charges.manage", "finance.payments.record"], StringComparer.Ordinal),
             ["Teacher"] = new HashSet<string>(StringComparer.Ordinal),
             ["Student"] = new HashSet<string>(StringComparer.Ordinal),
             ["Guardian"] = new HashSet<string>(StringComparer.Ordinal)
@@ -127,11 +133,20 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
                 {
                     using var request = new HttpRequestMessage(action.Method, action.Path);
                     if (action.Body is not null)
-                        request.Content = new StringContent(action.Body, Encoding.UTF8, "application/json");
+                        request.Content = new StringContent(
+                            action.Body.Replace("$ROLE$", roleName.ToUpperInvariant(), StringComparison.Ordinal),
+                            Encoding.UTF8, "application/json");
 
                     using var response = await client.SendAsync(request);
                     var shouldBeAllowed = expectedManagePermissions[roleName].Contains(action.Permission);
-                    var expectedStatus = shouldBeAllowed ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden;
+                    var expectedStatus = !shouldBeAllowed
+                        ? HttpStatusCode.Forbidden
+                        : action.Permission switch
+                        {
+                            "finance.settings.manage" => HttpStatusCode.OK,
+                            "finance.charges.manage" when action.Path == "/api/finance/fee-concepts" => HttpStatusCode.Created,
+                            _ => HttpStatusCode.NotFound
+                        };
 
                     Assert.True(
                         response.StatusCode == expectedStatus,

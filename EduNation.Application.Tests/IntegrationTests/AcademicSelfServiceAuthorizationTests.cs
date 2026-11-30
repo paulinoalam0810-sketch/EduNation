@@ -163,10 +163,12 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
                 using var sections = await studentClient.GetAsync("/api/my-academic/student/sections");
                 using var ownResult = await studentClient.GetAsync(
                     $"/api/my-academic/student/sections/{section.Id}/results");
+                using var ownFinanceStatement = await studentClient.GetAsync("/api/my-finance/student/statement");
                 using var anotherStudentSection = await studentClient.GetAsync(
                     $"/api/my-academic/student/sections/{foreignSection.Id}/results");
                 Assert.Equal(HttpStatusCode.OK, sections.StatusCode);
                 Assert.Equal(HttpStatusCode.OK, ownResult.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, ownFinanceStatement.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, anotherStudentSection.StatusCode);
             }
 
@@ -178,9 +180,12 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
                     $"/api/my-academic/guardian/students/{student.Id}/sections");
                 using var unapprovedResult = await guardianClient.GetAsync(
                     $"/api/my-academic/guardian/students/{student.Id}/sections/{section.Id}/results");
+                using var unapprovedFinance = await guardianClient.GetAsync(
+                    $"/api/my-finance/guardian/students/{student.Id}/statement");
                 Assert.Equal(HttpStatusCode.OK, linkedStudents.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, unapprovedSections.StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, unapprovedResult.StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, unapprovedFinance.StatusCode);
 
                 guardianLink.Approve();
                 await db.SaveChangesAsync();
@@ -188,11 +193,14 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
                     $"/api/my-academic/guardian/students/{student.Id}/sections");
                 using var approvedResult = await guardianClient.GetAsync(
                     $"/api/my-academic/guardian/students/{student.Id}/sections/{section.Id}/results");
+                using var approvedFinance = await guardianClient.GetAsync(
+                    $"/api/my-finance/guardian/students/{student.Id}/statement");
                 Assert.Equal(HttpStatusCode.OK, approvedSections.StatusCode);
                 using var sectionList = JsonDocument.Parse(await approvedSections.Content.ReadAsStringAsync());
                 Assert.Contains(sectionList.RootElement.EnumerateArray(), item =>
                     item.GetProperty("id").GetString() == section.Id.ToString());
                 Assert.Equal(HttpStatusCode.OK, approvedResult.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, approvedFinance.StatusCode);
             }
 
             await SwitchRoleAsync("Teacher");
@@ -250,9 +258,13 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
         using var sections = await client.GetAsync("/api/my-academic/student/sections");
         using var guardianStudents = await client.GetAsync("/api/my-academic/guardian/students");
         using var teacherSections = await client.GetAsync("/api/my-academic/teacher/sections");
+        using var studentFinance = await client.GetAsync("/api/my-finance/student/statement");
+        using var guardianFinance = await client.GetAsync($"/api/my-finance/guardian/students/{Guid.NewGuid()}/statement");
 
         Assert.Equal(HttpStatusCode.Unauthorized, sections.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, guardianStudents.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, teacherSections.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, studentFinance.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, guardianFinance.StatusCode);
     }
 }

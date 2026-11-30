@@ -1,4 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthContext } from '../../app/auth-context'
+import { testAuthValue } from '../../test-auth-value'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeachersPage } from './TeachersPage'
@@ -13,7 +15,7 @@ vi.mock('./teachers-api', () => ({
 
 function renderTeachersPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(<QueryClientProvider client={client}><TeachersPage /></QueryClientProvider>)
+  return render(<AuthContext.Provider value={testAuthValue}><QueryClientProvider client={client}><TeachersPage /></QueryClientProvider></AuthContext.Provider>)
 }
 
 describe('TeachersPage', () => {

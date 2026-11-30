@@ -126,7 +126,9 @@ await using (var globalScope = globalProvider.CreateAsyncScope())
         "students.read", "students.manage", "teachers.read", "teachers.manage",
         "courses.read", "courses.manage", "enrollments.read", "enrollments.manage",
         "attendance.read", "attendance.manage", "grades.read", "grades.manage",
-        "academic-periods.read", "academic-periods.manage", "audit.read"
+        "academic-periods.read", "academic-periods.manage", "audit.read",
+        "finance.read", "finance.charges.manage", "finance.payments.record",
+        "finance.adjustments.approve", "finance.settings.manage"
     };
     var availablePermissions = await db.PermissionDefinitions.AsNoTracking()
         .Select(item => item.Code).ToListAsync();
@@ -263,7 +265,8 @@ static async Task SeedInstitutionAsync(
     var coordinatorPermissions = new[]
     {
         "students.read", "teachers.read", "courses.read", "enrollments.read",
-        "attendance.read", "attendance.manage", "grades.read", "academic-periods.read"
+        "attendance.read", "attendance.manage", "grades.read", "academic-periods.read",
+        "finance.read", "finance.charges.manage", "finance.payments.record"
     };
     foreach (var role in roles)
     {

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using EduNation.Application.Abstractions.Tenancy;
 using EduNation.Domain.Entities;
+using EduNation.Domain.Entities.Finance;
 using EduNation.Infrastructure.Persistence.Entities;
 
 namespace EduNation.Infrastructure.Persistence
@@ -54,6 +55,12 @@ namespace EduNation.Infrastructure.Persistence
         public DbSet<EnrollmentHistory> EnrollmentHistories => Set<EnrollmentHistory>();
         public DbSet<StudentTransfer> StudentTransfers => Set<StudentTransfer>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+        public DbSet<InstitutionFinanceSettings> FinanceSettings => Set<InstitutionFinanceSettings>();
+        public DbSet<FeeConcept> FeeConcepts => Set<FeeConcept>();
+        public DbSet<StudentCharge> StudentCharges => Set<StudentCharge>();
+        public DbSet<StudentChargeAdjustment> StudentChargeAdjustments => Set<StudentChargeAdjustment>();
+        public DbSet<StudentPayment> StudentPayments => Set<StudentPayment>();
+        public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
 
         /// <summary>
         /// Institución activa leída en cada consulta. EF Core parametriza esta propiedad del contexto
@@ -104,6 +111,13 @@ namespace EduNation.Infrastructure.Persistence
                 .ToList();
             if (immutableAuditChanges.Count > 0)
                 throw new InvalidOperationException("Audit records are immutable and cannot be modified or deleted.");
+
+            var immutableFinancialChanges = ChangeTracker.Entries()
+                .Where(entry => (entry.Entity is StudentPayment or PaymentAllocation or StudentChargeAdjustment)
+                    && (entry.State is EntityState.Modified or EntityState.Deleted))
+                .ToList();
+            if (immutableFinancialChanges.Count > 0)
+                throw new InvalidOperationException("Recorded payments, payment allocations and approved charge adjustments are immutable and cannot be modified or deleted.");
 
             var academicEntries = ChangeTracker
                 .Entries()
@@ -259,6 +273,12 @@ namespace EduNation.Infrastructure.Persistence
                 or StudentGuardian
                 or EnrollmentHistory
                 or StudentTransfer
+                or InstitutionFinanceSettings
+                or FeeConcept
+                or StudentCharge
+                or StudentChargeAdjustment
+                or StudentPayment
+                or PaymentAllocation
                 or AuditLog;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -308,6 +328,12 @@ namespace EduNation.Infrastructure.Persistence
             ApplyInstitutionQueryFilter<EnrollmentHistory>(modelBuilder);
             ApplyInstitutionQueryFilter<StudentTransfer>(modelBuilder);
             ApplyInstitutionQueryFilter<AuditLog>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionFinanceSettings>(modelBuilder);
+            ApplyInstitutionQueryFilter<FeeConcept>(modelBuilder);
+            ApplyInstitutionQueryFilter<StudentCharge>(modelBuilder);
+            ApplyInstitutionQueryFilter<StudentChargeAdjustment>(modelBuilder);
+            ApplyInstitutionQueryFilter<StudentPayment>(modelBuilder);
+            ApplyInstitutionQueryFilter<PaymentAllocation>(modelBuilder);
         }
 
         private void ApplyInstitutionQueryFilter<TEntity>(ModelBuilder modelBuilder)

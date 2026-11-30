@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { AlertCircle, CalendarDays, BookOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
   createAcademicPeriod, createCourse, deactivateAcademicPeriod, deactivateCourse,
@@ -13,20 +14,26 @@ type AcademicTab = 'periods' | 'courses'
 const today = new Date().toISOString().slice(0, 10)
 
 export function AcademicPage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <AcademicPageContent key={activeInstitutionId} />
+}
+
+function AcademicPageContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [tab, setTab] = useState<AcademicTab>('periods')
   const [showForm, setShowForm] = useState(false)
   const [editingPeriod, setEditingPeriod] = useState<AcademicPeriod | null>(null)
   const [editingCourse, setEditingCourse] = useState<Course | null>(null)
   const queryClient = useQueryClient()
-  const periodsQuery = useQuery({ queryKey: ['academic-periods'], queryFn: getAcademicPeriods })
-  const coursesQuery = useQuery({ queryKey: ['courses'], queryFn: getCourses })
+  const periodsQuery = useQuery({ queryKey: ['academic-periods', activeInstitutionId], queryFn: getAcademicPeriods })
+  const coursesQuery = useQuery({ queryKey: ['courses', activeInstitutionId], queryFn: getCourses })
 
   const periodMutation = useMutation({
     mutationFn: (input: AcademicPeriodInput) => editingPeriod
       ? updateAcademicPeriod(editingPeriod.id, input)
       : createAcademicPeriod(input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['academic-periods'] })
+      await queryClient.invalidateQueries({ queryKey: ['academic-periods', activeInstitutionId] })
       closeForm()
     },
   })
@@ -35,17 +42,17 @@ export function AcademicPage() {
       ? updateCourse(editingCourse.id, input)
       : createCourse(input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['courses'] })
+      await queryClient.invalidateQueries({ queryKey: ['courses', activeInstitutionId] })
       closeForm()
     },
   })
   const deactivatePeriodMutation = useMutation({
     mutationFn: deactivateAcademicPeriod,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['academic-periods'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['academic-periods', activeInstitutionId] }),
   })
   const deactivateCourseMutation = useMutation({
     mutationFn: deactivateCourse,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', activeInstitutionId] }),
   })
 
   const periods = periodsQuery.data ?? []

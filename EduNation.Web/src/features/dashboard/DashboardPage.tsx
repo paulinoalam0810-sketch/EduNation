@@ -43,11 +43,12 @@ type AttendanceOverview = {
 
 export function DashboardPage() {
   const { user } = useAuth()
+  const activeInstitutionId = user?.institutionId ?? ''
   const portalRole = user?.institutionRole ?? user?.roles.find(role => ['Student', 'Teacher', 'Guardian'].includes(role))
   const isPersonalPortal = portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Guardian'
 
   const periodsQuery = useQuery({
-    queryKey: ['dashboard', 'academic-periods'],
+    queryKey: ['dashboard', activeInstitutionId, 'academic-periods'],
     queryFn: () => apiRequest<AcademicPeriod[]>('/academic-periods'),
     enabled: !!user && !isPersonalPortal,
   })
@@ -59,7 +60,7 @@ export function DashboardPage() {
   )
 
   const overviewQuery = useQuery({
-    queryKey: ['dashboard', 'overview', activePeriod?.id],
+    queryKey: ['dashboard', activeInstitutionId, 'overview', activePeriod?.id],
     queryFn: async () => {
       const [academic, attendance] = await Promise.all([
         apiRequest<AcademicOverview>(`/reports/academic-periods/${activePeriod!.id}/academic`),

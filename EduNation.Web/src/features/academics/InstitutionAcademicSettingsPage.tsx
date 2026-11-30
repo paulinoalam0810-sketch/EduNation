@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useActiveInstitutionId } from '../../app/auth-context'
 import { ArrowLeft, Building2, BookOpen, GraduationCap, Pencil, Trash2 } from 'lucide-react'
 import {
   createCampus, createEducationGrade, createInstitutionLevel, deactivateCampus, deactivateEducationGrade,
@@ -13,20 +14,26 @@ import {
 type Tab = 'campuses' | 'levels' | 'subjects'
 
 export function InstitutionAcademicSettingsPage() {
+  const activeInstitutionId = useActiveInstitutionId()
+  return <InstitutionAcademicSettingsContent key={activeInstitutionId} />
+}
+
+function InstitutionAcademicSettingsContent() {
+  const activeInstitutionId = useActiveInstitutionId()
   const [tab, setTab] = useState<Tab>('campuses')
   const [editingCampus, setEditingCampus] = useState<Campus | null>(null)
   const [editingGrade, setEditingGrade] = useState<EducationGrade | null>(null)
   const [selectedLevel, setSelectedLevel] = useState('')
   const [message, setMessage] = useState('')
   const client = useQueryClient()
-  const campusesQ = useQuery({ queryKey: ['academic-campuses'], queryFn: getCampuses })
+  const campusesQ = useQuery({ queryKey: ['academic-campuses', activeInstitutionId], queryFn: getCampuses })
   const standardQ = useQuery({ queryKey: ['standard-levels'], queryFn: getStandardLevels })
-  const levelsQ = useQuery({ queryKey: ['institution-levels'], queryFn: getInstitutionLevels })
+  const levelsQ = useQuery({ queryKey: ['institution-levels', activeInstitutionId], queryFn: getInstitutionLevels })
   const catalogQ = useQuery({ queryKey: ['subject-catalog'], queryFn: getSubjectCatalog })
-  const institutionSubjectsQ = useQuery({ queryKey: ['institution-subjects'], queryFn: getInstitutionSubjectsAdmin })
-  const gradesQ = useQuery({ queryKey: ['education-grades', selectedLevel], queryFn: () => getEducationGrades(selectedLevel), enabled: !!selectedLevel })
+  const institutionSubjectsQ = useQuery({ queryKey: ['institution-subjects-admin', activeInstitutionId], queryFn: getInstitutionSubjectsAdmin })
+  const gradesQ = useQuery({ queryKey: ['education-grades', activeInstitutionId, selectedLevel], queryFn: () => getEducationGrades(selectedLevel), enabled: !!selectedLevel })
 
-  const refresh = async (...keys: string[]) => Promise.all(keys.map((key) => client.invalidateQueries({ queryKey: [key] })))
+  const refresh = async (...keys: string[]) => Promise.all(keys.map((key) => client.invalidateQueries({ queryKey: [key, activeInstitutionId] })))
   const campusSave = useMutation({
     mutationFn: (input: CampusInput) => editingCampus ? updateCampus(editingCampus.id, input) : createCampus(input),
     onSuccess: async () => { await refresh('academic-campuses'); setEditingCampus(null); setMessage('Campus guardado correctamente.') },
@@ -57,15 +64,15 @@ export function InstitutionAcademicSettingsPage() {
   })
   const subjectEnable = useMutation({
     mutationFn: ({ catalogId, name }: { catalogId: string; name: string }) => enableInstitutionSubject(catalogId, name),
-    onSuccess: async () => { await refresh('institution-subjects'); setMessage('Asignatura habilitada para la institución.') },
+    onSuccess: async () => { await refresh('institution-subjects-admin'); setMessage('Asignatura habilitada para la institución.') },
   })
   const subjectRename = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => renameInstitutionSubject(id, name),
-    onSuccess: async () => { await refresh('institution-subjects'); setMessage('Nombre de la asignatura actualizado.') },
+    onSuccess: async () => { await refresh('institution-subjects-admin'); setMessage('Nombre de la asignatura actualizado.') },
   })
   const subjectToggle = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setInstitutionSubjectEnabled(id, enabled),
-    onSuccess: async () => { await refresh('institution-subjects'); setMessage('Disponibilidad de la asignatura actualizada.') },
+    onSuccess: async () => { await refresh('institution-subjects-admin'); setMessage('Disponibilidad de la asignatura actualizada.') },
   })
   const subjectRequest = useMutation({ mutationFn: ({ name, description }: { name: string; description: string | null }) => requestNewSubject(name, description), onSuccess: () => setMessage('Solicitud enviada para revisión del catálogo global.') })
 

@@ -217,3 +217,34 @@ The Data Protection key ring is essential: losing it makes queued payloads undec
 Apply the AddEmailOutbox migration using the dedicated migration principal/connection before deploying the API. Then run scripts/Configure-ApplicationSqlLogin.ps1 against the target database to grant the runtime principal access to EmailOutboxMessages. The queue is an application-wide operational table (not covered by institution RLS); its payload is encrypted and it is not exposed through tenant-facing API endpoints.
 
 El panel institucional obtiene sus indicadores del período académico activo mediante los reportes de matrícula, rendimiento y asistencia. No utiliza cifras de demostración; cuando no existe un período activo, solicita configurarlo antes de mostrar estadísticas.
+
+## Institutional finance
+
+The institutional finance module is tenant-scoped and keeps historical currency values immutable.
+
+- Configure one principal ISO 4217 currency per institution.
+- Fee concepts retain their own currency; update or recreate concepts after changing the institution currency.
+- Student charges snapshot the currency used when they are created and support partial payments.
+- Discounts, scholarships and exemptions are stored as approved, immutable adjustments with a reason and approver.
+- Payments are recorded as completed receipts and allocated to one or more charges in the same currency.
+- Receipts, allocations and approved adjustments cannot be edited or deleted. There are intentionally no payment cancellation or refund endpoints.
+- Supported payment methods are cash and in-person bank deposit. Cheques and electronic payments are not supported.
+- Student and approved guardian self-service portals can read the corresponding financial statement; they cannot create charges or record payments.
+
+### Finance API
+
+| Method | Endpoint | Permission |
+|---|---|---|
+| GET | `/api/finance/settings` | `finance.read` |
+| PUT | `/api/finance/settings` | `finance.settings.manage` |
+| GET | `/api/finance/fee-concepts` | `finance.read` |
+| POST | `/api/finance/fee-concepts` | `finance.charges.manage` |
+| PUT / DELETE | `/api/finance/fee-concepts/{feeConceptId}` | `finance.charges.manage` |
+| POST | `/api/finance/charges` | `finance.charges.manage` |
+| GET | `/api/finance/students/{studentId}/charges` | `finance.read` |
+| POST | `/api/finance/charges/{chargeId}/adjustments` | `finance.adjustments.approve` |
+| POST | `/api/finance/payments` | `finance.payments.record` |
+| GET | `/api/finance/payments/{paymentId}/receipt` | `finance.read` |
+| GET | `/api/finance/students/{studentId}/statement` | `finance.read` |
+| GET | `/api/my-finance/student/statement` | Student's own account |
+| GET | `/api/my-finance/guardian/students/{studentId}/statement` | Approved guardian link |

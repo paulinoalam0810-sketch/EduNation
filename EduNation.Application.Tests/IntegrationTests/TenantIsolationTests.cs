@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using EduNation.Application.Abstractions.Tenancy;
 using EduNation.Domain.Entities;
+using EduNation.Domain.Entities.Finance;
 using EduNation.Infrastructure.Persistence;
 
 namespace EduNation.Application.Tests.Integration
@@ -442,6 +443,34 @@ namespace EduNation.Application.Tests.Integration
                     evaluation.Id,
                     grade.Id);
             }
+        }
+
+        [Fact]
+        public async Task FinancialReceiptsAllocationsAndAdjustments_ShouldBeImmutable()
+        {
+            var payment = new StudentPayment(Guid.NewGuid(), 100m, "DOP", PaymentMethod.Cash,
+                new DateOnly(2026, 11, 30), "cashier-user", null, null);
+            var allocation = new PaymentAllocation(Guid.NewGuid(), Guid.NewGuid(), 25m);
+            var adjustment = new StudentChargeAdjustment(Guid.NewGuid(), ChargeAdjustmentType.Discount,
+                10m, "Approved discount", "admin-user");
+
+            await AssertFinancialEntryImmutableAsync(payment, delete: false);
+            await AssertFinancialEntryImmutableAsync(payment, delete: true);
+            await AssertFinancialEntryImmutableAsync(allocation, delete: false);
+            await AssertFinancialEntryImmutableAsync(allocation, delete: true);
+            await AssertFinancialEntryImmutableAsync(adjustment, delete: false);
+            await AssertFinancialEntryImmutableAsync(adjustment, delete: true);
+        }
+
+        private async Task AssertFinancialEntryImmutableAsync(object entity, bool delete)
+        {
+            entity.GetType().GetProperty("InstitutionId")?.SetValue(entity, _institutionA);
+            await using var context = CreateContext(_institutionA);
+            context.Attach(entity);
+            context.Entry(entity).State = delete ? EntityState.Deleted : EntityState.Modified;
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+            Assert.Contains("immutable", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task AssertCrossTenantWriteRejectedAsync(AcademicGraph graph)

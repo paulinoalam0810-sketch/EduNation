@@ -89,6 +89,9 @@ describe('EduNation dashboard', () => {
       if (url.endsWith('/attendance')) {
         return new Response(JSON.stringify({ totalRecords: 8, presentCount: 7, absentCount: 1, lateCount: 0, excusedCount: 0, attendanceRate: 87.5 }), { status: 200 })
       }
+      if (url.endsWith('/my-finance/student/statement')) {
+        return new Response(JSON.stringify({ studentId: 'student-user', currencyBalances: [], charges: [], payments: [] }), { status: 200 })
+      }
       return new Response(null, { status: 404 })
     }))
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })

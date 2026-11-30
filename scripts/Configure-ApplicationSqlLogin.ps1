@@ -70,7 +70,19 @@ SELECT
     HAS_PERMS_BY_NAME('dbo.Institutions', 'OBJECT', 'DELETE') AS CanDeleteInstitutions,
     HAS_PERMS_BY_NAME('dbo.UserInstitutions', 'OBJECT', 'DELETE') AS CanDeleteMemberships,
     HAS_PERMS_BY_NAME('dbo.SubjectCatalogItems', 'OBJECT', 'INSERT') AS CanModifyGlobalSubjectCatalog,
-    HAS_PERMS_BY_NAME('dbo.SubjectCatalogItems', 'OBJECT', 'UPDATE') AS CanUpdateGlobalSubjectCatalog;
+    HAS_PERMS_BY_NAME('dbo.SubjectCatalogItems', 'OBJECT', 'UPDATE') AS CanUpdateGlobalSubjectCatalog,
+    HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'SELECT') AS CanReadPayments,
+    HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'INSERT') AS CanInsertPayments,
+    HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'UPDATE') AS CanUpdatePayments,
+    HAS_PERMS_BY_NAME('dbo.StudentPayments', 'OBJECT', 'DELETE') AS CanDeletePayments,
+    HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'SELECT') AS CanReadPaymentAllocations,
+    HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'INSERT') AS CanInsertPaymentAllocations,
+    HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'UPDATE') AS CanUpdatePaymentAllocations,
+    HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'DELETE') AS CanDeletePaymentAllocations,
+    HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'SELECT') AS CanReadChargeAdjustments,
+    HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'INSERT') AS CanInsertChargeAdjustments,
+    HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'UPDATE') AS CanUpdateChargeAdjustments,
+    HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'DELETE') AS CanDeleteChargeAdjustments;
 "@
     $reader = $command.ExecuteReader()
     [void]$reader.Read()
@@ -94,6 +106,18 @@ SELECT
         CanDeleteMemberships = if ($reader.IsDBNull(16)) { 0 } else { $reader.GetInt32(16) }
         CanModifyGlobalSubjectCatalog = if ($reader.IsDBNull(17)) { 0 } else { $reader.GetInt32(17) }
         CanUpdateGlobalSubjectCatalog = if ($reader.IsDBNull(18)) { 0 } else { $reader.GetInt32(18) }
+        CanReadPayments = if ($reader.IsDBNull(19)) { 0 } else { $reader.GetInt32(19) }
+        CanInsertPayments = if ($reader.IsDBNull(20)) { 0 } else { $reader.GetInt32(20) }
+        CanUpdatePayments = if ($reader.IsDBNull(21)) { 0 } else { $reader.GetInt32(21) }
+        CanDeletePayments = if ($reader.IsDBNull(22)) { 0 } else { $reader.GetInt32(22) }
+        CanReadPaymentAllocations = if ($reader.IsDBNull(23)) { 0 } else { $reader.GetInt32(23) }
+        CanInsertPaymentAllocations = if ($reader.IsDBNull(24)) { 0 } else { $reader.GetInt32(24) }
+        CanUpdatePaymentAllocations = if ($reader.IsDBNull(25)) { 0 } else { $reader.GetInt32(25) }
+        CanDeletePaymentAllocations = if ($reader.IsDBNull(26)) { 0 } else { $reader.GetInt32(26) }
+        CanReadChargeAdjustments = if ($reader.IsDBNull(27)) { 0 } else { $reader.GetInt32(27) }
+        CanInsertChargeAdjustments = if ($reader.IsDBNull(28)) { 0 } else { $reader.GetInt32(28) }
+        CanUpdateChargeAdjustments = if ($reader.IsDBNull(29)) { 0 } else { $reader.GetInt32(29) }
+        CanDeleteChargeAdjustments = if ($reader.IsDBNull(30)) { 0 } else { $reader.GetInt32(30) }
     }
     $reader.Dispose()
 
@@ -105,7 +129,13 @@ SELECT
         $result.CanUseSuperAdminBootstrap -ne 1 -or $result.CanUpdateAuditLogs -ne 0 -or
         $result.CanDeleteAuditLogs -ne 0 -or $result.CanHardDeleteStudents -ne 0 -or
         $result.CanDeleteInstitutions -ne 0 -or $result.CanDeleteMemberships -ne 0 -or
-        $result.CanModifyGlobalSubjectCatalog -ne 0 -or $result.CanUpdateGlobalSubjectCatalog -ne 0) {
+        $result.CanModifyGlobalSubjectCatalog -ne 0 -or $result.CanUpdateGlobalSubjectCatalog -ne 0 -or
+        $result.CanReadPayments -ne 1 -or $result.CanInsertPayments -ne 1 -or
+        $result.CanUpdatePayments -ne 0 -or $result.CanDeletePayments -ne 0 -or
+        $result.CanReadPaymentAllocations -ne 1 -or $result.CanInsertPaymentAllocations -ne 1 -or
+        $result.CanUpdatePaymentAllocations -ne 0 -or $result.CanDeletePaymentAllocations -ne 0 -or
+        $result.CanReadChargeAdjustments -ne 1 -or $result.CanInsertChargeAdjustments -ne 1 -or
+        $result.CanUpdateChargeAdjustments -ne 0 -or $result.CanDeleteChargeAdjustments -ne 0) {
         throw "The application SQL principal did not pass the least-privilege verification."
     }
 

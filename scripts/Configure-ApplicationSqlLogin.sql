@@ -145,3 +145,19 @@ REVOKE DELETE ON OBJECT::[dbo].[InstitutionRoles] FROM [edunation_app_role];
 REVOKE DELETE ON OBJECT::[dbo].[SuperAdminAccessGrants] FROM [edunation_app_role];
 REVOKE DELETE ON OBJECT::[dbo].[RefreshTokens] FROM [edunation_app_role];
 REVOKE DELETE ON OBJECT::[dbo].[AspNetUsers] FROM [edunation_app_role];
+
+-- Financial records are tenant-scoped. Charges and fee concepts may be updated, but receipts,
+-- allocations and approved adjustments are append-only and cannot be edited or removed.
+GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[FeeConcepts] TO [edunation_app_role];
+GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[InstitutionFinanceSettings] TO [edunation_app_role];
+GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[StudentCharges] TO [edunation_app_role];
+GRANT SELECT, INSERT ON OBJECT::[dbo].[StudentChargeAdjustments] TO [edunation_app_role];
+GRANT SELECT, INSERT ON OBJECT::[dbo].[StudentPayments] TO [edunation_app_role];
+GRANT SELECT, INSERT ON OBJECT::[dbo].[PaymentAllocations] TO [edunation_app_role];
+
+REVOKE DELETE ON OBJECT::[dbo].[FeeConcepts] FROM [edunation_app_role];
+REVOKE DELETE ON OBJECT::[dbo].[InstitutionFinanceSettings] FROM [edunation_app_role];
+REVOKE DELETE ON OBJECT::[dbo].[StudentCharges] FROM [edunation_app_role];
+REVOKE UPDATE, DELETE ON OBJECT::[dbo].[StudentChargeAdjustments] FROM [edunation_app_role];
+REVOKE UPDATE, DELETE ON OBJECT::[dbo].[StudentPayments] FROM [edunation_app_role];
+REVOKE UPDATE, DELETE ON OBJECT::[dbo].[PaymentAllocations] FROM [edunation_app_role];

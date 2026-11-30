@@ -9,6 +9,7 @@ import { InstitutionAcademicSettingsRoute } from '../features/academics/Institut
 import { EnrollmentsRoute } from '../features/enrollments/EnrollmentsRoute'
 import { AttendanceRoute } from '../features/attendance/AttendanceRoute'
 import { GradesRoute } from '../features/grades/GradesRoute'
+import { FinancePage } from '../features/finance/FinancePage'
 import { LoginPage } from '../features/auth/LoginPage'
 import { AcceptInvitationPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage } from '../features/auth/AuthFlowPages'
 import { InstitutionMembersRoute } from '../features/institutions/InstitutionMembersRoute'
@@ -41,6 +42,7 @@ export const router = createBrowserRouter([
               { path: 'enrollments', element: <EnrollmentsRoute /> },
               { path: 'attendance', element: <AttendanceRoute /> },
               { path: 'grades', element: <GradesRoute /> },
+              { path: 'finance', element: <FinancePage /> },
               { path: 'institution', element: <InstitutionSettingsRoute /> },
               { path: 'institution/members', element: <InstitutionMembersRoute /> },
               { path: 'institution/roles', element: <InstitutionRolesRoute /> },
