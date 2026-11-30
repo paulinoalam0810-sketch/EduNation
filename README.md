@@ -134,7 +134,7 @@ La entrega de correo está desactivada por defecto, incluso si hay credenciales 
 
 El puerto predeterminado es 587 y TLS debe permanecer habilitado. La contraseña SMTP nunca debe guardarse en `appsettings.json`. Cuando la entrega está desactivada, el trabajador no se inicia y el remitente rechaza cualquier intento de envío; el Outbox conserva los mensajes pendientes. La API nunca devuelve el token de invitación.
 
-La configuración de producción y sus variables obligatorias están documentadas en [docs/deployment/production-configuration.md](docs/deployment/production-configuration.md).
+La configuración de producción y sus variables obligatorias están documentadas en [docs/deployment/production-configuration.md](docs/deployment/production-configuration.md). La lista de aceptación previa al lanzamiento está en [docs/deployment/production-readiness-checklist.md](docs/deployment/production-readiness-checklist.md).
 
 ## Flujo de autenticación multiinstitución
 
@@ -214,6 +214,13 @@ Configura las cadenas de conexión en la sesión de PowerShell antes de ejecutar
 **Alam Paulino**
 
 GitHub: [paulinoalam0810-sketch](https://github.com/paulinoalam0810-sketch)
+
+## Health checks
+
+- `GET /health/live`: anonymous process-liveness endpoint; it does not query the database.
+- `GET /health/ready`: anonymous readiness endpoint; it checks database connectivity and returns only a generic status.
+
+Use the readiness endpoint for load-balancer routing and the liveness endpoint for process/container restart decisions. Neither endpoint exposes connection details or exception messages.
 
 ## Invitation email delivery (Transactional Outbox)
 
