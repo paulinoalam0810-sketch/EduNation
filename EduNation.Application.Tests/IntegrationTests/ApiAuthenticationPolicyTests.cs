@@ -52,6 +52,8 @@ public sealed class ApiAuthenticationPolicyTests : IClassFixture<CustomWebApplic
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
         Assert.Equal("no-referrer", response.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal("default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("none", response.Headers.GetValues("X-Permitted-Cross-Domain-Policies").Single());
         Assert.Equal(
             "camera=(), geolocation=(), microphone=()",
             response.Headers.GetValues("Permissions-Policy").Single());
@@ -60,6 +62,14 @@ public sealed class ApiAuthenticationPolicyTests : IClassFixture<CustomWebApplic
         Assert.Equal(DateTimeOffset.UnixEpoch, response.Content.Headers.Expires);
     }
 
+    [Fact]
+    public async Task ApiResponses_ShouldNotBeCached()
+    {
+        using var response = await _client.GetAsync("/api/students");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.GetValues("Cache-Control").Single());
+    }
     [Fact]
     public async Task Hsts_ShouldBeIncludedForHttpsRequestsOutsideDevelopment()
     {

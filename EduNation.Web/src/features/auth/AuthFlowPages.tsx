@@ -114,7 +114,7 @@ export function ResetPasswordPage() {
   return <FlowShell title="Crear nueva contraseña" description="Elige una contraseña segura para tu cuenta.">
     {!email || !token ? <div className="auth-error">El enlace de recuperación está incompleto.</div> : (
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
-        <label>Nueva contraseña<input type="password" minLength={8} required value={password} onChange={event => setPassword(event.target.value)} /></label>
+        <label>Nueva contraseña<input type="password" minLength={12} required value={password} onChange={event => setPassword(event.target.value)} /></label>
         {status.message && <div className="auth-success" role="status">{status.message}</div>}
         {status.error && <div className="auth-error" role="alert">{status.error}</div>}
         <button className="auth-submit" disabled={busy}>{busy ? 'Actualizando...' : 'Actualizar contraseña'}</button>
@@ -153,7 +153,7 @@ export function AcceptInvitationPage() {
   return <FlowShell title="Aceptar invitación" description="Completa el proceso para unirte a tu institución en EduNation.">
     {!institutionId || !token ? <div className="auth-error">El enlace de invitación está incompleto.</div> : (
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
-        <label>Contraseña (solo si es una cuenta nueva)<input type="password" minLength={8} value={password} onChange={event => setPassword(event.target.value)} /></label>
+        <label>Contraseña (solo si es una cuenta nueva)<input type="password" minLength={12} value={password} onChange={event => setPassword(event.target.value)} /></label>
         {status.message && <div className="auth-success" role="status">{status.message}</div>}
         {status.error && <div className="auth-error" role="alert">{status.error}</div>}
         <button className="auth-submit" disabled={busy}>{busy ? 'Procesando...' : 'Aceptar invitación'}</button>
