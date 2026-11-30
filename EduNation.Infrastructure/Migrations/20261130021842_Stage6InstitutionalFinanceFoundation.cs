@@ -255,6 +255,7 @@ namespace EduNation.Infrastructure.Migrations
                 columns: new[] { "InstitutionId", "StudentId", "PaymentDate" });
 
             migrationBuilder.Sql("""
+                EXEC(N'
                 ALTER SECURITY POLICY [Security].[TenantIsolationPolicy]
                     ADD FILTER PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[FeeConcepts],
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[FeeConcepts] AFTER INSERT,
@@ -286,6 +287,7 @@ namespace EduNation.Infrastructure.Migrations
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[PaymentAllocations] AFTER UPDATE,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[PaymentAllocations] BEFORE UPDATE,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[PaymentAllocations] BEFORE DELETE;
+                ');
 
                 GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[FeeConcepts] TO [edunation_app_role];
                 GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[InstitutionFinanceSettings] TO [edunation_app_role];

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.Finance;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,8 +12,18 @@ namespace EduNation.API.Controllers;
 public sealed class FinanceController : ControllerBase
 {
     private readonly InstitutionFinanceService _finance;
+    private readonly IInstitutionNotificationService _notifications;
+    private readonly ILogger<FinanceController> _logger;
 
-    public FinanceController(InstitutionFinanceService finance) => _finance = finance;
+    public FinanceController(
+        InstitutionFinanceService finance,
+        IInstitutionNotificationService notifications,
+        ILogger<FinanceController> logger)
+    {
+        _finance = finance;
+        _notifications = notifications;
+        _logger = logger;
+    }
 
     [HttpGet("settings")]
     [Authorize(Policy = "Permission:finance.read")]
@@ -64,6 +75,15 @@ public sealed class FinanceController : ControllerBase
         CreateStudentChargeRequest request, CancellationToken cancellationToken)
     {
         var result = await _finance.CreateChargeAsync(request, cancellationToken);
+        try
+        {
+            await _notifications.NotifyChargeCreatedAsync(result.Id, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogError(exception,
+                "Charge {ChargeId} was created, but its notifications could not be dispatched.", result.Id);
+        }
         return CreatedAtAction(nameof(GetStudentCharges), new { studentId = result.StudentId }, result);
     }
 
@@ -91,6 +111,15 @@ public sealed class FinanceController : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
         var result = await _finance.RecordPaymentAsync(request, userId, cancellationToken);
+        try
+        {
+            await _notifications.NotifyPaymentRecordedAsync(result.Id, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogError(exception,
+                "Payment {PaymentId} was recorded, but its notifications could not be dispatched.", result.Id);
+        }
         return CreatedAtAction(nameof(GetPaymentReceipt), new { paymentId = result.Id }, result);
     }
 

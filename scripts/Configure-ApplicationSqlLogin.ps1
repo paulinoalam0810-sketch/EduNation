@@ -87,7 +87,12 @@ SELECT
     HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'INSERT') AS CanInsertCourseSchedules,
     HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'UPDATE') AS CanUpdateCourseSchedules,
     HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'DELETE') AS CanDeleteCourseSchedules,
-    HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'ALTER') AS CanAlterCourseSchedules;
+    HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'ALTER') AS CanAlterCourseSchedules,
+    HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'SELECT') AS CanReadInstitutionNotifications,
+    HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'INSERT') AS CanInsertInstitutionNotifications,
+    HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'UPDATE') AS CanUpdateInstitutionNotifications,
+    HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'DELETE') AS CanDeleteInstitutionNotifications,
+    HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'ALTER') AS CanAlterInstitutionNotifications;
 "@
     $reader = $command.ExecuteReader()
     [void]$reader.Read()
@@ -128,8 +133,35 @@ SELECT
         CanUpdateCourseSchedules = if ($reader.IsDBNull(33)) { 0 } else { $reader.GetInt32(33) }
         CanDeleteCourseSchedules = if ($reader.IsDBNull(34)) { 0 } else { $reader.GetInt32(34) }
         CanAlterCourseSchedules = if ($reader.IsDBNull(35)) { 0 } else { $reader.GetInt32(35) }
+        CanReadInstitutionNotifications = if ($reader.IsDBNull(36)) { 0 } else { $reader.GetInt32(36) }
+        CanInsertInstitutionNotifications = if ($reader.IsDBNull(37)) { 0 } else { $reader.GetInt32(37) }
+        CanUpdateInstitutionNotifications = if ($reader.IsDBNull(38)) { 0 } else { $reader.GetInt32(38) }
+        CanDeleteInstitutionNotifications = if ($reader.IsDBNull(39)) { 0 } else { $reader.GetInt32(39) }
+        CanAlterInstitutionNotifications = if ($reader.IsDBNull(40)) { 0 } else { $reader.GetInt32(40) }
     }
     $reader.Dispose()
+
+    $readAtProbe = $appConnection.CreateCommand()
+    $readAtProbe.CommandText = "UPDATE dbo.InstitutionNotifications SET ReadAt = ReadAt WHERE 1 = 0;"
+    [void]$readAtProbe.ExecuteNonQuery()
+    $readAtProbe.Dispose()
+
+    $titleUpdateBlocked = $false
+    $titleProbe = $appConnection.CreateCommand()
+    $titleProbe.CommandText = "UPDATE dbo.InstitutionNotifications SET Title = Title WHERE 1 = 0;"
+    try {
+        [void]$titleProbe.ExecuteNonQuery()
+    }
+    catch [System.Data.SqlClient.SqlException] {
+        if ($_.Exception.Number -ne 230) { throw }
+        $titleUpdateBlocked = $true
+    }
+    finally {
+        $titleProbe.Dispose()
+    }
+    if (-not $titleUpdateBlocked) {
+        throw "The application SQL principal can update notification content outside the allowed ReadAt column."
+    }
 
     if ($result.IsSysadmin -ne 0 -or $result.IsDbOwner -ne 0 -or
         $result.CanReadStudents -ne 1 -or $result.CanAlterStudents -ne 0 -or
@@ -148,7 +180,10 @@ SELECT
         $result.CanUpdateChargeAdjustments -ne 0 -or $result.CanDeleteChargeAdjustments -ne 0 -or
         $result.CanReadCourseSchedules -ne 1 -or $result.CanInsertCourseSchedules -ne 1 -or
         $result.CanUpdateCourseSchedules -ne 1 -or $result.CanDeleteCourseSchedules -ne 0 -or
-        $result.CanAlterCourseSchedules -ne 0) {
+        $result.CanAlterCourseSchedules -ne 0 -or
+        $result.CanReadInstitutionNotifications -ne 1 -or $result.CanInsertInstitutionNotifications -ne 1 -or
+        $result.CanUpdateInstitutionNotifications -ne 0 -or $result.CanDeleteInstitutionNotifications -ne 0 -or
+        $result.CanAlterInstitutionNotifications -ne 0) {
         throw "The application SQL principal did not pass the least-privilege verification."
     }
 

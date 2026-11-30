@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.Grades;
 
 namespace EduNation.API.Controllers
@@ -15,13 +16,18 @@ namespace EduNation.API.Controllers
         private readonly UpdateEvaluationUseCase _updateUseCase;
         private readonly DeactivateEvaluationUseCase _deactivateUseCase;
         private readonly PublishEvaluationUseCase _publishUseCase;
+        private readonly IInstitutionNotificationService _notifications;
+        private readonly ILogger<EvaluationsController> _logger;
 
         public EvaluationsController(
             CreateEvaluationUseCase createUseCase,
             GetEvaluationByIdUseCase getByIdUseCase,
             GetEvaluationsByCourseSectionUseCase getBySectionUseCase,
             UpdateEvaluationUseCase updateUseCase,
-            DeactivateEvaluationUseCase deactivateUseCase, PublishEvaluationUseCase publishUseCase)
+            DeactivateEvaluationUseCase deactivateUseCase,
+            PublishEvaluationUseCase publishUseCase,
+            IInstitutionNotificationService notifications,
+            ILogger<EvaluationsController> logger)
         {
             _createUseCase = createUseCase;
             _getByIdUseCase = getByIdUseCase;
@@ -29,6 +35,8 @@ namespace EduNation.API.Controllers
             _updateUseCase = updateUseCase;
             _deactivateUseCase = deactivateUseCase;
             _publishUseCase = publishUseCase;
+            _notifications = notifications;
+            _logger = logger;
         }
 
         [Authorize(Policy = "Permission:grades.manage")]
@@ -66,6 +74,15 @@ namespace EduNation.API.Controllers
         public async Task<IActionResult> PublishEvaluation(Guid id, CancellationToken cancellationToken)
         {
             var evaluation = await _publishUseCase.ExecuteAsync(id, cancellationToken);
+            try
+            {
+                await _notifications.NotifyEvaluationPublishedAsync(id, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                _logger.LogError(exception,
+                    "Evaluation {EvaluationId} was published, but its notifications could not be dispatched.", id);
+            }
             return Ok(evaluation);
         }
 

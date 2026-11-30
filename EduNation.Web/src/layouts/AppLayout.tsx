@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/auth-context'
 import { canManageInstitutionMembers } from '../features/institutions/institution-member-access'
+import { NotificationCenter } from '../features/notifications/NotificationCenter'
 import { apiRequest, type InstitutionOption } from '../services/api'
 import {
-  Activity, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap,
+  Activity, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap,
   LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Users, UserRound, Wallet, X,
 } from 'lucide-react'
 
@@ -143,7 +144,7 @@ export function AppLayout() {
           </div>
           <div className="topbar-actions">
             <label className="search-box"><Search size={17} /><input aria-label="Buscar" placeholder="Buscar..." /><kbd>Ctrl K</kbd></label>
-            <button className="icon-button notification-button" aria-label="Notificaciones"><Bell size={19} /><i /></button>
+            <NotificationCenter />
             <div className="topbar-divider" />
             <button className="profile-button" onClick={() => void signOut().then(() => navigate('/login', { replace: true }))} title="Cerrar sesión">
               <div className="profile-avatar">{initials}</div>

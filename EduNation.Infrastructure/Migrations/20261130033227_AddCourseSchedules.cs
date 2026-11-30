@@ -63,12 +63,14 @@ namespace EduNation.Infrastructure.Migrations
                 columns: new[] { "InstitutionId", "CourseSectionId", "DayOfWeek", "StartTime" });
 
             migrationBuilder.Sql("""
+                EXEC(N'
                 ALTER SECURITY POLICY [Security].[TenantIsolationPolicy]
                     ADD FILTER PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[CourseSchedules],
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[CourseSchedules] AFTER INSERT,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[CourseSchedules] AFTER UPDATE,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[CourseSchedules] BEFORE UPDATE,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[CourseSchedules] BEFORE DELETE;
+                ');
 
                 GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[CourseSchedules] TO [edunation_app_role];
                 REVOKE DELETE ON OBJECT::[dbo].[CourseSchedules] FROM [edunation_app_role];

@@ -134,7 +134,12 @@ public sealed class SqlServerApplicationPrincipalTests
                 HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'INSERT'),
                 HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'UPDATE'),
                 HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'DELETE'),
-                HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'ALTER');
+                HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionNotifications', 'OBJECT', 'ALTER');
             """;
 
         await using var reader = await command.ExecuteReaderAsync();
@@ -202,6 +207,22 @@ public sealed class SqlServerApplicationPrincipalTests
         Assert.Equal(1, reader.GetInt32(94));
         Assert.Equal(1, reader.GetInt32(95));
         Assert.Equal(1, reader.GetInt32(96));
+        Assert.Equal(1, reader.GetInt32(99));
+        Assert.Equal(1, reader.GetInt32(100));
+        Assert.True(reader.IsDBNull(101) || reader.GetInt32(101) == 0);
+        Assert.True(reader.IsDBNull(102) || reader.GetInt32(102) == 0);
+        Assert.True(reader.IsDBNull(103) || reader.GetInt32(103) == 0);
+        await reader.DisposeAsync();
+
+        await using var readAtUpdate = connection.CreateCommand();
+        readAtUpdate.CommandText = "UPDATE dbo.InstitutionNotifications SET ReadAt = ReadAt WHERE 1 = 0;";
+        await readAtUpdate.ExecuteNonQueryAsync();
+
+        await using var titleUpdate = connection.CreateCommand();
+        titleUpdate.CommandText = "UPDATE dbo.InstitutionNotifications SET Title = Title WHERE 1 = 0;";
+        var titleUpdateException = await Assert.ThrowsAsync<SqlException>(
+            () => titleUpdate.ExecuteNonQueryAsync());
+        Assert.Equal(230, titleUpdateException.Number);
     }
 
 [SqlServerApplicationPrincipalFact]

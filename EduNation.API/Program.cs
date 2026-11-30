@@ -322,6 +322,7 @@ builder.Services.AddScoped<IInstitutionMemberManagementService, InstitutionMembe
 builder.Services.AddScoped<ISuperAdminBootstrapService, SuperAdminBootstrapService>();
 builder.Services.AddScoped<IInstitutionInvitationManagementService, InstitutionInvitationManagementService>();
 builder.Services.AddScoped<EmailOutboxProcessor>();
+builder.Services.AddScoped<IInstitutionNotificationService, InstitutionNotificationService>();
 builder.Services.AddSingleton(serviceProvider => serviceProvider.GetRequiredService<IDataProtectionProvider>()
     .CreateProtector(EmailOutboxProcessor.DataProtectionPurpose));
 

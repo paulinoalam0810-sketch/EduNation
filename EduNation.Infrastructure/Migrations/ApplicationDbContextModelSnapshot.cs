@@ -1090,6 +1090,63 @@ namespace EduNation.Infrastructure.Migrations
                     b.ToTable("InstitutionInvitations", (string)null);
                 });
 
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActionUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecipientUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("InstitutionId", "RecipientUserId", "CreatedAt")
+                        .HasDatabaseName("IX_InstitutionNotifications_Recipient_CreatedAt");
+
+                    b.HasIndex("InstitutionId", "RecipientUserId", "DeduplicationKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_InstitutionNotifications_Recipient_Deduplication");
+
+                    b.ToTable("InstitutionNotifications", (string)null);
+                });
+
             modelBuilder.Entity("EduNation.Domain.Entities.InstitutionRole", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2246,6 +2303,21 @@ namespace EduNation.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("InstitutionId", "InstitutionRoleId")
                         .HasPrincipalKey("InstitutionId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionNotification", b =>
+                {
+                    b.HasOne("EduNation.Domain.Entities.Institution", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

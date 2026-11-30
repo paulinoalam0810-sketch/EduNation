@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EduNation.API.Models;
 using EduNation.Application.Attendances;
+using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.SearchAttendances;
 using EduNation.Domain.Entities;
 
@@ -21,6 +22,8 @@ namespace EduNation.API.Controllers
         private readonly SearchAttendancesUseCase _searchUseCase;
         private readonly GetStudentAttendanceSummaryUseCase _attendanceSummaryUseCase;
         private readonly GetCourseSectionAttendanceSummaryUseCase _sectionAttendanceSummaryUseCase;
+        private readonly IInstitutionNotificationService _notifications;
+        private readonly ILogger<AttendancesController> _logger;
 
         public AttendancesController(
             CreateAttendanceUseCase createUseCase,
@@ -30,7 +33,9 @@ namespace EduNation.API.Controllers
             UpdateAttendanceUseCase updateUseCase,
             SearchAttendancesUseCase searchUseCase,
             GetStudentAttendanceSummaryUseCase attendanceSummaryUseCase,
-            GetCourseSectionAttendanceSummaryUseCase sectionAttendanceSummaryUseCase)
+            GetCourseSectionAttendanceSummaryUseCase sectionAttendanceSummaryUseCase,
+            IInstitutionNotificationService notifications,
+            ILogger<AttendancesController> logger)
         {
             _createUseCase = createUseCase;
             _getByIdUseCase = getByIdUseCase;
@@ -40,6 +45,8 @@ namespace EduNation.API.Controllers
             _searchUseCase = searchUseCase;
             _attendanceSummaryUseCase = attendanceSummaryUseCase;
             _sectionAttendanceSummaryUseCase = sectionAttendanceSummaryUseCase;
+            _notifications = notifications;
+            _logger = logger;
         }
 
         [Authorize(Policy = "Permission:attendance.manage")]
@@ -47,6 +54,15 @@ namespace EduNation.API.Controllers
         public async Task<IActionResult> CreateAttendance(AttendanceRequest request, CancellationToken cancellationToken)
         {
             var attendance = await _createUseCase.ExecuteAsync(request, cancellationToken);
+            try
+            {
+                await _notifications.NotifyAttendanceRecordedAsync(attendance.Id, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                _logger.LogError(exception,
+                    "Attendance {AttendanceId} was recorded, but its notifications could not be dispatched.", attendance.Id);
+            }
             return CreatedAtAction(nameof(GetAttendanceById), new { id = attendance.Id }, attendance);
         }
 
@@ -133,6 +149,15 @@ namespace EduNation.API.Controllers
             }
 
             var attendance = await _updateUseCase.ExecuteAsync(id, status, cancellationToken);
+            try
+            {
+                await _notifications.NotifyAttendanceRecordedAsync(id, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                _logger.LogError(exception,
+                    "Attendance {AttendanceId} was updated, but its notifications could not be dispatched.", id);
+            }
             return Ok(attendance);
         }
     }

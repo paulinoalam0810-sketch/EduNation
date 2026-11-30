@@ -41,7 +41,7 @@ public sealed class EmailOutboxProcessor
                 .SetProperty(item => item.DeadLetteredAt, now)
                 .SetProperty(item => item.LeaseId, (Guid?)null)
                 .SetProperty(item => item.LeaseExpiresAt, (DateTime?)null)
-                .SetProperty(item => item.LastError, "Invitation expired before email delivery."),
+                .SetProperty(item => item.LastError, "Message expired before email delivery."),
                 cancellationToken);
 
         var cleanupDay = DateOnly.FromDateTime(now).DayNumber;

@@ -62,6 +62,7 @@ namespace EduNation.Infrastructure.Persistence
         public DbSet<StudentChargeAdjustment> StudentChargeAdjustments => Set<StudentChargeAdjustment>();
         public DbSet<StudentPayment> StudentPayments => Set<StudentPayment>();
         public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+        public DbSet<InstitutionNotification> InstitutionNotifications => Set<InstitutionNotification>();
 
         /// <summary>
         /// Institución activa leída en cada consulta. EF Core parametriza esta propiedad del contexto
@@ -122,7 +123,7 @@ namespace EduNation.Infrastructure.Persistence
 
             var academicEntries = ChangeTracker
                 .Entries()
-                .Where(entry => IsAcademicEntity(entry.Entity)
+                .Where(entry => IsTenantScopedEntity(entry.Entity)
                     && entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
                 .ToList();
 
@@ -250,6 +251,9 @@ namespace EduNation.Infrastructure.Persistence
             return value.ToString();
         }
 
+        private static bool IsTenantScopedEntity(object entity)
+            => IsAcademicEntity(entity) || entity is InstitutionNotification;
+
         private static bool IsAcademicEntity(object entity)
             => entity is Student
                 or Teacher
@@ -337,6 +341,7 @@ namespace EduNation.Infrastructure.Persistence
             ApplyInstitutionQueryFilter<StudentChargeAdjustment>(modelBuilder);
             ApplyInstitutionQueryFilter<StudentPayment>(modelBuilder);
             ApplyInstitutionQueryFilter<PaymentAllocation>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionNotification>(modelBuilder);
         }
 
         private void ApplyInstitutionQueryFilter<TEntity>(ModelBuilder modelBuilder)
