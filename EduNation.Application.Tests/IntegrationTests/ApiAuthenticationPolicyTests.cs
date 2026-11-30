@@ -97,4 +97,32 @@ public sealed class ApiAuthenticationPolicyTests : IClassFixture<CustomWebApplic
             : HttpStatusCode.BadRequest;
         Assert.Equal(expected, response.StatusCode);
     }
+
+    [Fact]
+    public async Task DocumentUploads_ShouldBeRateLimitedBeforeAuthorization()
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var content = new MultipartFormDataContent();
+            using var response = await _client.PostAsync("/api/documents", content);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        using var limitedContent = new MultipartFormDataContent();
+        using var limitedResponse = await _client.PostAsync("/api/documents", limitedContent);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task PrivacyDataExports_ShouldBeRateLimitedBeforeAuthorization()
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            using var response = await _client.GetAsync("/api/privacy/export");
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        using var limitedResponse = await _client.GetAsync("/api/privacy/export");
+        Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
+    }
 }

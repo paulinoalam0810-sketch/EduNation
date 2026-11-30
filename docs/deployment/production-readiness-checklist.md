@@ -8,6 +8,7 @@ This checklist defines what must be completed before the first production deploy
 - [ ] Provision production and staging separately.
 - [ ] Configure the public EduNation domain and HTTPS certificate.
 - [ ] Configure trusted reverse proxies and forwarded headers; never trust arbitrary forwarded headers.
+- [ ] Configure distributed edge/API-gateway rate limits for multi-instance deployments; application limits are per instance.
 - [ ] Restrict inbound database access to the application and migration identities.
 - [ ] Keep the frontend and API same-origin where practical; otherwise define and test an explicit CORS allowlist.
 - [ ] Configure AllowedHosts with exact production hostnames.

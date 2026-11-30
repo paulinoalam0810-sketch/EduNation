@@ -7,6 +7,7 @@ using EduNation.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduNation.API.Controllers;
@@ -28,6 +29,7 @@ public sealed class PrivacyController : ControllerBase
     }
 
     [HttpGet("export")]
+    [EnableRateLimiting("privacy-export")]
     public async Task<IActionResult> ExportMyData(CancellationToken ct)
     {
         if (!TryGetScope(out var userId, out var institutionId)) return Unauthorized();

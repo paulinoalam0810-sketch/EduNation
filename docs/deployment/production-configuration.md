@@ -66,6 +66,11 @@ To enable delivery intentionally in Production, set:
 
 The API validates the SMTP settings before starting the worker. Do not enable delivery in Development unless a dedicated test SMTP provider has been configured.
 
+## Request rate limits
+
+The API applies in-memory, per-instance fixed-window limits to authentication, invitation acceptance, first-time administrator bootstrap, document uploads, and personal-data exports. The current document-upload limit is five requests per IP per minute; personal-data exports are limited to three requests per IP per five minutes. Requests rejected by a limit receive HTTP 429.
+
+These limits are an application-level safeguard, not a distributed quota. When running multiple API instances, configure equivalent or stricter limits at the trusted edge (API gateway/WAF) or use a shared distributed limiter. Configure forwarded headers only for explicitly trusted proxies so client IP partitioning cannot be spoofed. Do not expose the API directly while relying on forwarded client-IP headers from arbitrary sources.
 ## Health checks
 
 The API exposes two anonymous health endpoints with intentionally minimal responses:

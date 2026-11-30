@@ -2,6 +2,7 @@ using EduNation.Application.Documents;
 using EduNation.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace EduNation.API.Controllers;
 
@@ -40,6 +41,7 @@ public sealed class InstitutionDocumentsController : ControllerBase
     public async Task<IActionResult> GetMine(CancellationToken ct) => Ok(await _documents.GetMineAsync(ct));
 
     [HttpPost]
+    [EnableRateLimiting("document-upload")]
     [Authorize(Policy = "Permission:documents.manage")]
     [RequestSizeLimit(16 * 1024 * 1024)]
     [Consumes("multipart/form-data")]
