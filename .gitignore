@@ -363,3 +363,6 @@ MigrationBackup/
 FodyWeavers.xsd
 # ASP.NET Core Data Protection key ring (persistent secrets)
 EduNation.API/App_Data/
+
+# Local validation outputs
+/.validation/

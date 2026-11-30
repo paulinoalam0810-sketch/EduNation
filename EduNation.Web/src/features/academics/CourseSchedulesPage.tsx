@@ -55,7 +55,7 @@ function CourseSchedulesPageContent() {
     },
   })
   const deactivateMutation = useMutation({
-    mutationFn: deactivateCourseSchedule,
+    mutationFn: (scheduleId: string) => deactivateCourseSchedule(scheduleId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['course-schedules', activeInstitutionId] }),
   })
 

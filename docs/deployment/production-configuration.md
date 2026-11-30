@@ -66,6 +66,15 @@ To enable delivery intentionally in Production, set:
 
 The API validates the SMTP settings before starting the worker. Do not enable delivery in Development unless a dedicated test SMTP provider has been configured.
 
+## Health checks
+
+The API exposes two anonymous health endpoints with intentionally minimal responses:
+
+- `GET /health/live`: process liveness only; it does not query dependencies.
+- `GET /health/ready`: verifies that the configured SQL database accepts connections. A failed check returns HTTP 503 with a generic status and does not expose connection details.
+
+Use `/health/live` for container/process liveness and `/health/ready` for load-balancer readiness. Do not expose database diagnostics, connection strings or exception details through health responses.
+
 ## Deployment safety
 
 - Do not use Development User Secrets as a production secret store.

@@ -10,7 +10,7 @@ The repository currently includes:
 - Academic periods, courses, campuses, education levels, subjects, course sections, weekly class schedules and enrollments.
 - Attendance sessions and records, evaluations, grades, publication and academic reports.
 - Student, teacher and guardian portals, including approved guardian-student relationships and role-scoped weekly schedules.
-- Audit history, email outbox and institution-scoped financial settings, fee concepts, charges, adjustments, payments, receipts and statements.
+- Audit history, email outbox, institution-scoped financial settings, fee concepts, charges, adjustments, payments, receipts and statements, plus anonymous liveness and database-readiness health checks.
 
 Do not describe future HR/payroll, library, transport, inventory, subscriptions, custom domains or production hosting as implemented until their code, tests and operational setup exist.
 
