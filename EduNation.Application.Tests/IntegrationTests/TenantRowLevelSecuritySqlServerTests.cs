@@ -343,13 +343,14 @@ public sealed class TenantRowLevelSecuritySqlServerTests
             while (await reader.ReadAsync()) protectedTables.Add(reader.GetString(0));
         }
 
-        Assert.Equal(30, protectedTables.Count);
+        Assert.Equal(31, protectedTables.Count);
         Assert.Contains("FeeConcepts", protectedTables);
         Assert.Contains("InstitutionFinanceSettings", protectedTables);
         Assert.Contains("StudentCharges", protectedTables);
         Assert.Contains("StudentChargeAdjustments", protectedTables);
         Assert.Contains("StudentPayments", protectedTables);
         Assert.Contains("PaymentAllocations", protectedTables);
+        Assert.Contains("CourseSchedules", protectedTables);
         Assert.Contains("InstitutionRolePermissions", protectedTables);
         Assert.Contains("UserInstitutionRoles", protectedTables);
         Assert.DoesNotContain("EmailOutboxMessages", protectedTables);

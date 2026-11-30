@@ -58,6 +58,15 @@ public sealed class MyAcademicController : ControllerBase
         return Ok(sections);
     }
 
+    [HttpGet("student/schedule")]
+    public async Task<IActionResult> GetMyStudentSchedule(CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Student")) return Forbid();
+        var student = await FindStudentAsync(cancellationToken);
+        if (student is null) return NotFound();
+        return Ok(await _repository.GetStudentScheduleAsync(student.Id, cancellationToken));
+    }
+
     [HttpGet("student/sections/{courseSectionId:guid}/results")]
     public async Task<IActionResult> GetMyResults(Guid courseSectionId, CancellationToken cancellationToken)
     {
@@ -94,6 +103,15 @@ public sealed class MyAcademicController : ControllerBase
         var sections = await _repository.GetTeacherSectionsAsync(teacher.Id, cancellationToken);
 
         return Ok(sections);
+    }
+
+    [HttpGet("teacher/schedule")]
+    public async Task<IActionResult> GetMyTeacherSchedule(CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Teacher")) return Forbid();
+        var teacher = await FindTeacherAsync(cancellationToken);
+        if (teacher is null) return NotFound();
+        return Ok(await _repository.GetTeacherScheduleAsync(teacher.Id, cancellationToken));
     }
 
     [HttpGet("teacher/sections/{courseSectionId:guid}/roster")]
@@ -194,6 +212,18 @@ public sealed class MyAcademicController : ControllerBase
             return NotFound();
 
         return Ok(await _repository.GetStudentSectionsAsync(studentId, cancellationToken));
+    }
+
+    [HttpGet("guardian/students/{studentId:guid}/schedule")]
+    public async Task<IActionResult> GetLinkedStudentSchedule(
+        Guid studentId, CancellationToken cancellationToken)
+    {
+        if (!User.IsInRole("Guardian")) return Forbid();
+        var guardian = await FindGuardianAsync(cancellationToken);
+        if (guardian is null) return NotFound();
+        if (!await HasApprovedGuardianLinkAsync(guardian.Id, studentId, cancellationToken))
+            return NotFound();
+        return Ok(await _repository.GetStudentScheduleAsync(studentId, cancellationToken));
     }
 
     [HttpGet("guardian/students/{studentId:guid}/sections/{courseSectionId:guid}/results")]

@@ -17,6 +17,7 @@ using EduNation.Application.DeactivateStudent;
 using EduNation.Application.AcademicPeriods;
 using EduNation.Application.Attendances;
 using EduNation.Application.CourseSections;
+using EduNation.Application.CourseSchedules;
 using EduNation.Application.Enrollments;
 using EduNation.Application.Grades;
 using EduNation.Application.SearchAttendances;
@@ -356,6 +357,8 @@ builder.Services.AddScoped<IAcademicPeriodRepository, AcademicPeriodRepository>(
 builder.Services.AddScoped<IEnrollmentRepository, EnrollmentRepository>();
 builder.Services.AddScoped<ITeacherRepository, TeacherRepository>();
 builder.Services.AddScoped<ICourseSectionRepository, CourseSectionRepository>();
+builder.Services.AddScoped<ICourseScheduleRepository, CourseScheduleRepository>();
+builder.Services.AddScoped<CourseScheduleService>();
         builder.Services.AddScoped<IInstitutionSubjectRepository, InstitutionSubjectRepository>();
 builder.Services.AddScoped<IAcademicAdministrationRepository, AcademicAdministrationRepository>();
 builder.Services.AddScoped<IAuditLogRepository, AuditLogRepository>();

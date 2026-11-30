@@ -5,6 +5,7 @@ import { StudentsRoute } from '../features/students/StudentsRoute'
 import { TeachersRoute } from '../features/teachers/TeachersRoute'
 import { AcademicRoute } from '../features/academics/AcademicRoute'
 import { CourseSectionsRoute } from '../features/academics/CourseSectionsRoute'
+import { CourseSchedulesPage } from '../features/academics/CourseSchedulesPage'
 import { InstitutionAcademicSettingsRoute } from '../features/academics/InstitutionAcademicSettingsRoute'
 import { EnrollmentsRoute } from '../features/enrollments/EnrollmentsRoute'
 import { AttendanceRoute } from '../features/attendance/AttendanceRoute'
@@ -38,6 +39,7 @@ export const router = createBrowserRouter([
               { path: 'teachers', element: <TeachersRoute /> },
               { path: 'academics', element: <AcademicRoute /> },
               { path: 'academics/sections', element: <CourseSectionsRoute /> },
+              { path: 'academics/schedules', element: <CourseSchedulesPage /> },
               { path: 'academics/settings', element: <InstitutionAcademicSettingsRoute /> },
               { path: 'enrollments', element: <EnrollmentsRoute /> },
               { path: 'attendance', element: <AttendanceRoute /> },

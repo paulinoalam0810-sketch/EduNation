@@ -13,6 +13,7 @@ type Attendance = { totalRecords: number; presentCount: number; absentCount: num
 type TeacherReport = { grades: { activeStudentCount: number; studentsWithPublishedGrades: number; studentsPendingGrades: number; classAverage: number | null }; attendance: Attendance }
 type RosterStudent = { enrollmentId: string; studentId: string; firstName: string; lastName: string }
 type TeacherEvaluation = { id: string; name: string; maxScore: number; weight: number; evaluationDate: string; isActive: boolean; isPublished: boolean }
+type MySchedule = { courseSectionId: string; courseName: string; sectionCode: string; sectionName: string | null; academicPeriodName: string; dayOfWeek: number; startTime: string; endTime: string; campusName: string | null; location: string | null; deliveryMode: number }
 type FinancialStatement = { currencyBalances: { currencyCode: string; totalCharges: number; totalAdjustments: number; totalPaid: number; outstandingBalance: number }[]; charges: { id: string; description: string; currencyCode: string; amount: number; adjustedAmount: number; paidAmount: number; balance: number; dueDate: string; status: number }[]; payments: { id: string; receiptNumber: string; paymentDate: string; amount: number; currencyCode: string; method: number }[] }
 
 type Props = { role: 'Student' | 'Teacher' | 'Guardian' }
@@ -34,6 +35,21 @@ function FinancialSummary({ statement }: { statement: FinancialStatement }) {
     {statement.currencyBalances.length ? <div className="finance-balance-grid">{statement.currencyBalances.map(balance => <article key={balance.currencyCode}><span>Saldo pendiente · {balance.currencyCode}</span><strong>{formatMoney(balance.outstandingBalance, balance.currencyCode)}</strong><small>Cargos {formatMoney(balance.totalCharges, balance.currencyCode)} · Ajustes {formatMoney(balance.totalAdjustments, balance.currencyCode)} · Pagado {formatMoney(balance.totalPaid, balance.currencyCode)}</small></article>)}</div> : <p className="students-state">No hay cargos financieros registrados.</p>}
     {statement.charges.length > 0 && <div className="portal-evaluation-list">{statement.charges.map(charge => <article className="portal-evaluation-row" key={charge.id}><div><strong>{charge.description}</strong><small>Vence {charge.dueDate.split('-').reverse().join('/')} · {['Pendiente', 'Pago parcial', 'Pagado', 'Exonerado'][charge.status] ?? 'Estado'}</small></div><div className="portal-evaluation-score"><strong>{formatMoney(charge.balance, charge.currencyCode)}</strong><small>Saldo</small></div></article>)}</div>}
     {statement.payments.length > 0 && <div className="portal-evaluation-list">{statement.payments.slice(0, 5).map(payment => <article className="portal-evaluation-row" key={payment.id}><div><strong>{payment.receiptNumber}</strong><small>{payment.paymentDate.split('-').reverse().join('/')} · {payment.method === 0 ? 'Efectivo' : 'Depósito bancario presencial'}</small></div><div className="portal-evaluation-score"><strong>{formatMoney(payment.amount, payment.currencyCode)}</strong><small>Pago registrado</small></div></article>)}</div>}
+  </section>
+}
+
+function WeeklySchedule({ items, isLoading, error, title }: { items?: MySchedule[] | null; isLoading: boolean; error: unknown; title: string }) {
+  const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+  const modes = ['Presencial', 'Virtual', 'Híbrida']
+  return <section className="students-form-panel portal-weekly-schedule">
+    <div className="students-form-heading"><div><h2>{title}</h2><p>Horario semanal correspondiente al período académico activo.</p></div></div>
+    {isLoading ? <p className="students-state">Cargando horario…</p>
+      : error ? <p className="students-error" role="alert">{error instanceof Error ? error.message : 'No fue posible cargar el horario.'}</p>
+        : items?.length ? <div className="portal-evaluation-list">{items.map((item, index) => <article className="portal-evaluation-row" key={item.courseSectionId + '-' + item.dayOfWeek + '-' + item.startTime + '-' + index}>
+          <div><strong>{days[item.dayOfWeek] ?? 'Día' } · {item.courseName}</strong><small>{item.sectionName || item.sectionCode} · {item.academicPeriodName}</small><small>{[item.campusName, item.location, modes[item.deliveryMode]].filter(Boolean).join(' · ')}</small></div>
+          <div className="portal-evaluation-score"><strong>{item.startTime.slice(0, 5)} – {item.endTime.slice(0, 5)}</strong><small>{modes[item.deliveryMode] ?? 'Clase'}</small></div>
+        </article>)}</div>
+          : <p className="students-state">Todavía no se han publicado horarios para este período.</p>}
   </section>
 }
 
@@ -92,6 +108,22 @@ function AcademicPortalContent({ role }: Props) {
   const guardianFinanceQ = useQuery({
     queryKey: ['my-finance', activeInstitutionId, 'guardian', activeStudentId, 'statement'],
     queryFn: () => apiRequest<FinancialStatement>(`/my-finance/guardian/students/${activeStudentId}/statement`),
+    enabled: role === 'Guardian' && !!activeStudentId,
+  })
+
+  const studentScheduleQ = useQuery({
+    queryKey: ['my-academic', activeInstitutionId, 'student', 'schedule'],
+    queryFn: () => apiRequest<MySchedule[]>('/my-academic/student/schedule'),
+    enabled: role === 'Student',
+  })
+  const teacherScheduleQ = useQuery({
+    queryKey: ['my-academic', activeInstitutionId, 'teacher', 'schedule'],
+    queryFn: () => apiRequest<MySchedule[]>('/my-academic/teacher/schedule'),
+    enabled: role === 'Teacher',
+  })
+  const guardianScheduleQ = useQuery({
+    queryKey: ['my-academic', activeInstitutionId, 'guardian', activeStudentId, 'schedule'],
+    queryFn: () => apiRequest<MySchedule[]>(`/my-academic/guardian/students/${activeStudentId}/schedule`),
     enabled: role === 'Guardian' && !!activeStudentId,
   })
 
@@ -175,6 +207,7 @@ function AcademicPortalContent({ role }: Props) {
         </section>
         {activeSectionId && <><section className="stats-grid"><Metric label="Resultado acumulado" value={resultsQ.data?.weightedScore == null ? '—' : `${resultsQ.data.weightedScore.toFixed(2)}%`} detail={resultsQ.data ? `${resultsQ.data.gradesCount} calificaciones publicadas` : 'Sin calificaciones publicadas'} /><Metric label="Asistencia" value={attendanceQ.data?.attendanceRate == null ? '—' : `${attendanceQ.data.attendanceRate.toFixed(1)}%`} detail={attendanceQ.data ? `${attendanceQ.data.presentCount} presentes · ${attendanceQ.data.absentCount} ausencias` : 'Sin registros de asistencia'} /><Metric label="Registros de asistencia" value={String(attendanceQ.data?.totalRecords ?? 0)} detail="En esta asignatura" /></section>{resultsQ.data && <EvaluationHistory evaluations={resultsQ.data.evaluations} />}</>}
       </> : <div className="students-empty"><div><BookOpen size={22} /></div><strong>Aún no tienes asignaturas asignadas</strong><p>Cuando la institución complete tu matrícula, tus asignaturas aparecerán aquí.</p></div>}
+      <WeeklySchedule title="Mi horario semanal" items={studentScheduleQ.data} isLoading={studentScheduleQ.isPending} error={studentScheduleQ.error} />
       {studentFinanceQ.data && <FinancialSummary statement={studentFinanceQ.data} />}
     </>}
 
@@ -182,6 +215,7 @@ function AcademicPortalContent({ role }: Props) {
       {teacherSectionsQ.data?.length ? <div className="portal-report-list">{(teacherReportsQ.data ?? []).map(({ section, report, roster }) => <section className="students-form-panel" key={section.id}><div className="students-form-heading"><div><h2><SectionLabel section={section} /></h2><p>{section.code} · Capacidad {section.capacity}</p></div><span className="student-status student-status-active">Asignada</span></div><div className="stats-grid portal-inline-stats"><Metric label="Estudiantes activos" value={String(report.grades.activeStudentCount)} /><Metric label="Promedio del grupo" value={report.grades.classAverage == null ? '—' : `${report.grades.classAverage.toFixed(1)}%`} /><Metric label="Pendientes de notas" value={String(report.grades.studentsPendingGrades)} /><Metric label="Asistencia" value={report.attendance.attendanceRate == null ? '—' : `${report.attendance.attendanceRate.toFixed(1)}%`} /></div><div className="portal-teacher-tools"><div className="students-form-heading"><div><h3>Lista de estudiantes ({roster.length})</h3><p>Registra la asistencia directamente desde tu sección.</p></div><button type="button" className="secondary-button" onClick={() => { setTeacherSectionId(section.id); setEvaluationId(''); setEnrollmentId('') }}>Gestionar notas</button></div><label className="portal-date-field">Fecha de asistencia<input type="date" value={attendanceDate} onChange={event => setAttendanceDate(event.target.value)} /></label><div className="portal-roster">{roster.map(student => <div className="portal-roster-row" key={student.enrollmentId}><span>{student.firstName} {student.lastName}</span><div className="portal-attendance-actions">{['Presente', 'Ausente', 'Tarde', 'Justificado'].map((label, status) => <button key={label} type="button" disabled={attendanceMutation.isPending || !attendanceDate} onClick={() => attendanceMutation.mutate({ courseSectionId: section.id, enrollmentId: student.enrollmentId, date: attendanceDate, status })}>{label}</button>)}</div></div>)}</div></div></section>)}</div> : <div className="students-empty"><div><Users size={22} /></div><strong>No tienes secciones asignadas</strong><p>Cuando la institución te asigne una sección, aparecerá en este espacio.</p></div>}
       {teacherReportsQ.isPending && teacherSectionsQ.data?.length ? <div className="students-state">Cargando reportes de tus secciones…</div> : null}
       {activeTeacherReport && <section className="students-form-panel"><div className="students-form-heading"><div><h2>Registrar calificaciones</h2><p><SectionLabel section={activeTeacherReport.section} /> · Solo evaluaciones de esta sección</p></div></div>{activeTeacherReport.evaluations.filter(item => item.isActive).length ? <form className="portal-grade-form" onSubmit={event => { event.preventDefault(); if (evaluationId && enrollmentId && score !== '') gradeMutation.mutate({ courseSectionId: activeTeacherReport.section.id, evaluationId, enrollmentId, score: Number(score), comments: gradeComments || null }) }}><label>Evaluación<select required value={evaluationId} onChange={event => setEvaluationId(event.target.value)}><option value="">Selecciona una evaluación</option>{activeTeacherReport.evaluations.filter(item => item.isActive).map(item => <option key={item.id} value={item.id}>{item.name} · Máximo {item.maxScore}</option>)}</select></label><label>Estudiante<select required value={enrollmentId} onChange={event => setEnrollmentId(event.target.value)}><option value="">Selecciona un estudiante</option>{activeTeacherReport.roster.map(student => <option key={student.enrollmentId} value={student.enrollmentId}>{student.firstName} {student.lastName}</option>)}</select></label><label>Calificación<input required type="number" min="0" max={activeTeacherReport.evaluations.find(item => item.id === evaluationId)?.maxScore ?? 100} step="0.01" value={score} onChange={event => setScore(event.target.value)} /></label><label>Comentario (opcional)<input value={gradeComments} onChange={event => setGradeComments(event.target.value)} maxLength={500} /></label><button className="primary-button" type="submit" disabled={gradeMutation.isPending || !evaluationId || !enrollmentId || score === ''}><Save size={16} /> Guardar calificación</button></form> : <p className="students-state">Esta sección aún no tiene evaluaciones activas. Solicita que se creen desde la administración académica.</p>}{gradeMutation.error && <p className="students-error" role="alert">{gradeMutation.error instanceof Error ? gradeMutation.error.message : 'No fue posible guardar la calificación.'}</p>}</section>}
+      <WeeklySchedule title="Mi horario docente" items={teacherScheduleQ.data} isLoading={teacherScheduleQ.isPending} error={teacherScheduleQ.error} />
       {attendanceMutation.error && <p className="students-error" role="alert">{attendanceMutation.error instanceof Error ? attendanceMutation.error.message : 'No fue posible registrar la asistencia.'}</p>}
     </>}
 
@@ -190,6 +224,7 @@ function AcademicPortalContent({ role }: Props) {
         <section className="students-form-panel"><div className="students-form-heading"><div><h2>Estudiantes vinculados</h2><p>Solo aparecen vínculos aprobados por la institución.</p></div></div><div className="portal-section-list">{guardianStudentsQ.data.map(student => <button key={student.id} className={student.id === activeStudentId ? 'portal-section portal-section-active' : 'portal-section'} onClick={() => { setStudentId(student.id); setSectionId('') }}><Users size={17} /><span><strong>{student.firstName} {student.lastName}</strong><small>{student.relationship}{student.isPrimary ? ' · Tutor principal' : ''}</small></span></button>)}</div></section>
         {guardianSectionsQ.data?.length ? <><section className="students-form-panel"><div className="students-form-heading"><div><h2>Asignaturas de {linkedStudent?.firstName}</h2><p>Selecciona una asignatura para consultar sus resultados y asistencia.</p></div></div><div className="portal-section-list">{guardianSectionsQ.data.map(section => <button key={section.id} className={section.id === activeSectionId ? 'portal-section portal-section-active' : 'portal-section'} onClick={() => setSectionId(section.id)}><BookOpen size={17} /><span><strong><SectionLabel section={section} /></strong><small>{section.code}</small></span></button>)}</div></section>{activeSectionId && <><section className="stats-grid"><Metric label="Resultado acumulado" value={resultsQ.data?.weightedScore == null ? '—' : `${resultsQ.data.weightedScore.toFixed(2)}%`} detail={resultsQ.data ? `${resultsQ.data.gradesCount} calificaciones publicadas` : 'Sin calificaciones publicadas'} /><Metric label="Asistencia" value={attendanceQ.data?.attendanceRate == null ? '—' : `${attendanceQ.data.attendanceRate.toFixed(1)}%`} detail={attendanceQ.data ? `${attendanceQ.data.presentCount} presentes · ${attendanceQ.data.absentCount} ausencias` : 'Sin registros de asistencia'} /><Metric label="Registros de asistencia" value={String(attendanceQ.data?.totalRecords ?? 0)} detail="En esta asignatura" /></section>{resultsQ.data && <EvaluationHistory evaluations={resultsQ.data.evaluations} />}</>}</> : <div className="students-empty"><div><CalendarCheck2 size={22} /></div><strong>No hay asignaturas activas</strong><p>Este estudiante aún no tiene matrículas activas para consultar.</p></div>}
       </> : <div className="students-empty"><div><Users size={22} /></div><strong>No hay estudiantes vinculados</strong><p>Solicita a la institución que registre y apruebe el vínculo con tu cuenta de tutor.</p></div>}
+      {activeStudentId && <WeeklySchedule title={`Horario de ${linkedStudent?.firstName ?? 'estudiante'}`} items={guardianScheduleQ.data} isLoading={guardianScheduleQ.isPending} error={guardianScheduleQ.error} />}
       {guardianFinanceQ.data && <FinancialSummary statement={guardianFinanceQ.data} />}
     </>}
   </div>

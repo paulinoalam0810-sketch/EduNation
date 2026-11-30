@@ -129,7 +129,12 @@ public sealed class SqlServerApplicationPrincipalTests
                 HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'INSERT'),
                 HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'UPDATE'),
                 HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'DELETE'),
-                HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'ALTER');
+                HAS_PERMS_BY_NAME('dbo.PaymentAllocations', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'ALTER');
             """;
 
         await using var reader = await command.ExecuteReaderAsync();
@@ -192,8 +197,11 @@ public sealed class SqlServerApplicationPrincipalTests
         Assert.True(reader.IsDBNull(63) || reader.GetInt32(63) == 0);
         foreach (var ordinal in new[] { 64, 65, 66, 69, 70, 71, 74, 75, 76, 79, 80, 84, 85, 89, 90 })
             Assert.Equal(1, reader.GetInt32(ordinal));
-        foreach (var ordinal in new[] { 67, 68, 72, 73, 77, 78, 81, 82, 83, 86, 87, 88, 91, 92, 93 })
+        foreach (var ordinal in new[] { 67, 68, 72, 73, 77, 78, 81, 82, 83, 86, 87, 88, 91, 92, 93, 97, 98 })
             Assert.True(reader.IsDBNull(ordinal) || reader.GetInt32(ordinal) == 0);
+        Assert.Equal(1, reader.GetInt32(94));
+        Assert.Equal(1, reader.GetInt32(95));
+        Assert.Equal(1, reader.GetInt32(96));
     }
 
 [SqlServerApplicationPrincipalFact]

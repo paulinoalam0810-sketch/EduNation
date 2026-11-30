@@ -28,6 +28,7 @@ namespace EduNation.Infrastructure.Persistence
         public DbSet<Enrollment> Enrollments => Set<Enrollment>();
         public DbSet<Teacher> Teachers => Set<Teacher>();
         public DbSet<CourseSection> CourseSections => Set<CourseSection>();
+        public DbSet<CourseSchedule> CourseSchedules => Set<CourseSchedule>();
         public DbSet<Attendance> Attendances => Set<Attendance>();
         public DbSet<Evaluation> Evaluations => Set<Evaluation>();
         public DbSet<Grade> Grades => Set<Grade>();
@@ -255,6 +256,7 @@ namespace EduNation.Infrastructure.Persistence
                 or Course
                 or AcademicPeriod
                 or CourseSection
+                or CourseSchedule
                 or Enrollment
                 or Attendance
                 or Evaluation
@@ -309,6 +311,7 @@ namespace EduNation.Infrastructure.Persistence
             ApplyInstitutionQueryFilter<Course>(modelBuilder);
             ApplyInstitutionQueryFilter<AcademicPeriod>(modelBuilder);
             ApplyInstitutionQueryFilter<CourseSection>(modelBuilder);
+            ApplyInstitutionQueryFilter<CourseSchedule>(modelBuilder);
             ApplyInstitutionQueryFilter<Enrollment>(modelBuilder);
             ApplyInstitutionQueryFilter<Attendance>(modelBuilder);
             ApplyInstitutionQueryFilter<Evaluation>(modelBuilder);

@@ -82,7 +82,12 @@ SELECT
     HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'SELECT') AS CanReadChargeAdjustments,
     HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'INSERT') AS CanInsertChargeAdjustments,
     HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'UPDATE') AS CanUpdateChargeAdjustments,
-    HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'DELETE') AS CanDeleteChargeAdjustments;
+    HAS_PERMS_BY_NAME('dbo.StudentChargeAdjustments', 'OBJECT', 'DELETE') AS CanDeleteChargeAdjustments,
+    HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'SELECT') AS CanReadCourseSchedules,
+    HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'INSERT') AS CanInsertCourseSchedules,
+    HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'UPDATE') AS CanUpdateCourseSchedules,
+    HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'DELETE') AS CanDeleteCourseSchedules,
+    HAS_PERMS_BY_NAME('dbo.CourseSchedules', 'OBJECT', 'ALTER') AS CanAlterCourseSchedules;
 "@
     $reader = $command.ExecuteReader()
     [void]$reader.Read()
@@ -118,6 +123,11 @@ SELECT
         CanInsertChargeAdjustments = if ($reader.IsDBNull(28)) { 0 } else { $reader.GetInt32(28) }
         CanUpdateChargeAdjustments = if ($reader.IsDBNull(29)) { 0 } else { $reader.GetInt32(29) }
         CanDeleteChargeAdjustments = if ($reader.IsDBNull(30)) { 0 } else { $reader.GetInt32(30) }
+        CanReadCourseSchedules = if ($reader.IsDBNull(31)) { 0 } else { $reader.GetInt32(31) }
+        CanInsertCourseSchedules = if ($reader.IsDBNull(32)) { 0 } else { $reader.GetInt32(32) }
+        CanUpdateCourseSchedules = if ($reader.IsDBNull(33)) { 0 } else { $reader.GetInt32(33) }
+        CanDeleteCourseSchedules = if ($reader.IsDBNull(34)) { 0 } else { $reader.GetInt32(34) }
+        CanAlterCourseSchedules = if ($reader.IsDBNull(35)) { 0 } else { $reader.GetInt32(35) }
     }
     $reader.Dispose()
 
@@ -135,7 +145,10 @@ SELECT
         $result.CanReadPaymentAllocations -ne 1 -or $result.CanInsertPaymentAllocations -ne 1 -or
         $result.CanUpdatePaymentAllocations -ne 0 -or $result.CanDeletePaymentAllocations -ne 0 -or
         $result.CanReadChargeAdjustments -ne 1 -or $result.CanInsertChargeAdjustments -ne 1 -or
-        $result.CanUpdateChargeAdjustments -ne 0 -or $result.CanDeleteChargeAdjustments -ne 0) {
+        $result.CanUpdateChargeAdjustments -ne 0 -or $result.CanDeleteChargeAdjustments -ne 0 -or
+        $result.CanReadCourseSchedules -ne 1 -or $result.CanInsertCourseSchedules -ne 1 -or
+        $result.CanUpdateCourseSchedules -ne 1 -or $result.CanDeleteCourseSchedules -ne 0 -or
+        $result.CanAlterCourseSchedules -ne 0) {
         throw "The application SQL principal did not pass the least-privilege verification."
     }
 

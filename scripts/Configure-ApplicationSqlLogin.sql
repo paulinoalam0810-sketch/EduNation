@@ -161,3 +161,5 @@ REVOKE DELETE ON OBJECT::[dbo].[StudentCharges] FROM [edunation_app_role];
 REVOKE UPDATE, DELETE ON OBJECT::[dbo].[StudentChargeAdjustments] FROM [edunation_app_role];
 REVOKE UPDATE, DELETE ON OBJECT::[dbo].[StudentPayments] FROM [edunation_app_role];
 REVOKE UPDATE, DELETE ON OBJECT::[dbo].[PaymentAllocations] FROM [edunation_app_role];
+GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[CourseSchedules] TO [edunation_app_role];
+REVOKE DELETE ON OBJECT::[dbo].[CourseSchedules] FROM [edunation_app_role];

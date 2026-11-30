@@ -1,4 +1,5 @@
 using EduNation.Application.Abstractions.Persistence;
+using EduNation.Application.CourseSchedules;
 using EduNation.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,6 +35,25 @@ public sealed class MyAcademicRepository : IMyAcademicRepository
                 section.Id, section.Code, section.Name, course.Name, section.AcademicPeriodId))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<MyAcademicScheduleSummary>> GetStudentScheduleAsync(
+        Guid studentId, CancellationToken cancellationToken)
+        => await (
+            from schedule in _db.CourseSchedules.AsNoTracking()
+            join section in _db.CourseSections.AsNoTracking() on schedule.CourseSectionId equals section.Id
+            join course in _db.Courses.AsNoTracking() on section.CourseId equals course.Id
+            join period in _db.AcademicPeriods.AsNoTracking() on section.AcademicPeriodId equals period.Id
+            join campusItem in _db.Campuses.AsNoTracking() on schedule.CampusId equals (Guid?)campusItem.Id into campusGroup
+            from campus in campusGroup.DefaultIfEmpty()
+            where schedule.IsActive && section.IsActive && period.IsActive
+                && _db.Enrollments.Any(enrollment => enrollment.StudentId == studentId
+                    && enrollment.CourseSectionId == section.Id && enrollment.Status == EnrollmentStatus.Active)
+            orderby schedule.DayOfWeek, schedule.StartTime, course.Name
+            select new MyAcademicScheduleSummary(
+                section.Id, course.Name, section.Code, section.Name, period.Name,
+                schedule.DayOfWeek, schedule.StartTime, schedule.EndTime,
+                campus == null ? null : campus.Name, schedule.Location, schedule.DeliveryMode))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<MyAcademicTeacherSectionSummary>> GetTeacherSectionsAsync(
         Guid teacherId, CancellationToken cancellationToken)
         => await (
@@ -43,6 +63,23 @@ public sealed class MyAcademicRepository : IMyAcademicRepository
             orderby course.Name, section.Code
             select new MyAcademicTeacherSectionSummary(
                 section.Id, section.Code, section.Name, course.Name, section.AcademicPeriodId, section.Capacity))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<MyAcademicScheduleSummary>> GetTeacherScheduleAsync(
+        Guid teacherId, CancellationToken cancellationToken)
+        => await (
+            from schedule in _db.CourseSchedules.AsNoTracking()
+            join section in _db.CourseSections.AsNoTracking() on schedule.CourseSectionId equals section.Id
+            join course in _db.Courses.AsNoTracking() on section.CourseId equals course.Id
+            join period in _db.AcademicPeriods.AsNoTracking() on section.AcademicPeriodId equals period.Id
+            join campusItem in _db.Campuses.AsNoTracking() on schedule.CampusId equals (Guid?)campusItem.Id into campusGroup
+            from campus in campusGroup.DefaultIfEmpty()
+            where schedule.IsActive && section.IsActive && period.IsActive && section.TeacherId == teacherId
+            orderby schedule.DayOfWeek, schedule.StartTime, course.Name
+            select new MyAcademicScheduleSummary(
+                section.Id, course.Name, section.Code, section.Name, period.Name,
+                schedule.DayOfWeek, schedule.StartTime, schedule.EndTime,
+                campus == null ? null : campus.Name, schedule.Location, schedule.DeliveryMode))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<MyAcademicRosterStudentSummary>> GetActiveSectionRosterAsync(
@@ -96,5 +133,4 @@ public sealed class MyAcademicRepository : IMyAcademicRepository
         => _db.StudentGuardians.AnyAsync(item =>
             item.GuardianId == guardianId && item.StudentId == studentId && item.IsApproved,
             cancellationToken);
-
 }

@@ -16,6 +16,7 @@ const navigation = [
       { label: 'Estudiantes', to: '/students', icon: Users },
       { label: 'Docentes', to: '/teachers', icon: UserRound },
       { label: 'Académico', to: '/academics', icon: BookOpen },
+      { label: 'Horarios', to: '/academics/schedules', icon: CalendarDays },
       { label: 'Matrículas', to: '/enrollments', icon: ClipboardList },
       { label: 'Asistencia', to: '/attendance', icon: CalendarDays },
       { label: 'Calificaciones', to: '/grades', icon: Activity },
@@ -25,7 +26,7 @@ const navigation = [
 ]
 const routeNames: Record<string, string> = {
   '/': 'Panel principal', '/students': 'Estudiantes', '/teachers': 'Docentes',
-  '/academics': 'Académico', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/finance': 'Finanzas',
+  '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/finance': 'Finanzas',
   '/institution': 'Institución', '/institution/members': 'Miembros y accesos', '/institution/roles': 'Roles y permisos',
 }
 
