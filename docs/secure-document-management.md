@@ -36,6 +36,13 @@ Las llaves de Data Protection son necesarias para descifrar archivos existentes.
 
 La implementación actual usa almacenamiento local cifrado detrás de `IInstitutionDocumentStorage`. Puede sustituirse por un proveedor de objetos privado sin cambiar la API ni el modelo documental.
 
+## Validación adicional de archivos Office
+
+Los archivos DOCX y XLSX se validan como paquetes Open XML ZIP: se exige la estructura principal correspondiente al tipo declarado, se rechazan rutas internas inseguras, entradas duplicadas, paquetes con macros VBA y archivos cuyo contenido expandido exceda 60 MB o 2.048 entradas. Una cabecera ZIP por sí sola ya no es suficiente.
+
+El almacenamiento local escribe primero en un archivo temporal cifrado y publica el identificador definitivo mediante un movimiento sin sobrescritura. También rechaza enlaces simbólicos/puntos de reanálisis en las rutas de almacenamiento inspeccionadas y comprueba la ruta de cada clave antes de leer o eliminar.
+
+**Limitaciones antes de producción:** todavía no hay análisis antimalware integrado y el adaptador actual sigue siendo almacenamiento local. Antes de ofrecer cargas de documentos a escala, integrar un escáner de malware (con estado de cuarentena y fallo cerrado) y un proveedor de objetos privado con cifrado, versionado, políticas de acceso, retención y recuperación. El límite de 60 MB es de contenido descomprimido, no un sustituto de un escáner.
 ## Permisos y rutas
 
 - `documents.read`: consultar el catálogo institucional e historial.

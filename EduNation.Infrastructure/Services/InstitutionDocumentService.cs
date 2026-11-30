@@ -155,7 +155,7 @@ public sealed class InstitutionDocumentService
             ".png" => content.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
             ".jpg" or ".jpeg" => content.Length >= 3 && content[0] == 0xFF && content[1] == 0xD8 && content[2] == 0xFF,
             ".webp" => content.Length >= 12 && content.AsSpan(0, 4).SequenceEqual("RIFF"u8) && content.AsSpan(8, 4).SequenceEqual("WEBP"u8),
-            ".docx" or ".xlsx" => content.Length >= 4 && content[0] == 0x50 && content[1] == 0x4B,
+            ".docx" or ".xlsx" => OfficeDocumentPackageValidator.IsValid(content, extension),
             ".csv" => !content.AsSpan().Contains((byte)0) && !content.Any(x => x < 9 || x is > 13 and < 32),
             _ => false
         };
