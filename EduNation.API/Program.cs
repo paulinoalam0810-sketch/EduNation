@@ -43,12 +43,22 @@ var isProduction = builder.Environment.IsProduction();
 var isTesting = builder.Environment.IsEnvironment("Testing");
 var isDemo = builder.Environment.IsEnvironment("Demo");
 var allowedLoginEmails = builder.Configuration.GetSection("Security:AllowedLoginEmails").Get<string[]>() ?? [];
-if ((isProduction || isDemo)
-    && (allowedLoginEmails.Length != 7
-        || allowedLoginEmails.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 7
-        || allowedLoginEmails.Any(string.IsNullOrWhiteSpace)))
+var requiredAllowedLoginEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 {
-    throw new InvalidOperationException("Production and Demo require exactly seven distinct Security:AllowedLoginEmails entries.");
+    "superadmin@access.edunation.test",
+    "owner@access.edunation.test",
+    "admin@access.edunation.test",
+    "coordinator@access.edunation.test",
+    "teacher@access.edunation.test",
+    "student@access.edunation.test",
+    "guardian@access.edunation.test"
+};
+if ((isProduction || isDemo)
+    && (allowedLoginEmails.Length != requiredAllowedLoginEmails.Count
+        || allowedLoginEmails.Distinct(StringComparer.OrdinalIgnoreCase).Count() != requiredAllowedLoginEmails.Count
+        || !requiredAllowedLoginEmails.SetEquals(allowedLoginEmails)))
+{
+    throw new InvalidOperationException("Production and Demo require the exact seven approved EduNation login accounts in Security:AllowedLoginEmails.");
 }
 
 var documentStorageProvider = builder.Configuration["Documents:StorageProvider"] ?? "Local";

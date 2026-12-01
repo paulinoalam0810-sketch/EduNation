@@ -5,6 +5,7 @@ using EduNation.Infrastructure.Persistence.Interceptors;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
@@ -81,10 +82,14 @@ if (accountPasswords.Count != accounts.Length
 }
 
 var userIds = new Dictionary<string, string>(StringComparer.Ordinal);
-await using (var globalProvider = CreateProvider(connectionString, null))
+await using var sharedConnection = new SqlConnection(connectionString);
+await sharedConnection.OpenAsync();
+await using var sharedTransaction = (SqlTransaction)await sharedConnection.BeginTransactionAsync();
+await using (var globalProvider = CreateProvider(sharedConnection, sharedTransaction, null))
 await using (var globalScope = globalProvider.CreateAsyncScope())
 {
     var db = globalScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.UseTransactionAsync(sharedTransaction);
     var requiredPermissions = new[]
     {
         "institution.members.read", "institution.members.manage", "roles.read", "roles.manage",
@@ -139,10 +144,11 @@ await using (var globalScope = globalProvider.CreateAsyncScope())
 }
 
 // The global subject catalog and global Identity roles are created with the trusted database-owner connection.
-await using (var catalogProvider = CreateProvider(catalogConnectionString, null))
+await using (var catalogProvider = CreateProvider(sharedConnection, sharedTransaction, null))
 await using (var catalogScope = catalogProvider.CreateAsyncScope())
 {
     var catalogDb = catalogScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await catalogDb.Database.UseTransactionAsync(sharedTransaction);
     var roleManager = catalogScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     if (await roleManager.FindByNameAsync("SuperAdmin") is null)
     {
@@ -162,7 +168,8 @@ await using (var catalogScope = catalogProvider.CreateAsyncScope())
     }
 }
 
-await SeedInstitutionAsync(connectionString, institutionAId, accounts, userIds);
+await SeedInstitutionAsync(sharedConnection, sharedTransaction, institutionAId, accounts, userIds);
+await sharedTransaction.CommitAsync();
 Console.WriteLine("SEVEN OFFICIAL ACCESS ACCOUNTS CREATED SUCCESSFULLY.");
 Console.WriteLine("Each role account has its own distinct password. No passwords are printed.");
 foreach (var account in accounts)
@@ -172,7 +179,7 @@ Console.WriteLine($"Institution A: {institutionAId} ({institutionACode})");
 Console.WriteLine("All six institutional roles belong to the single Demo Academy institution; SuperAdmin is global.");
 Console.WriteLine("Owner, Admin, Coordinator and SuperAdmin require MFA when their effective permissions demand it.");
 
-static ServiceProvider CreateProvider(string connectionString, Guid? institutionId)
+static ServiceProvider CreateProvider(SqlConnection connection, SqlTransaction transaction, Guid? institutionId)
 {
     var services = new ServiceCollection();
     services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
@@ -181,7 +188,8 @@ static ServiceProvider CreateProvider(string connectionString, Guid? institution
     services.AddScoped<TenantSessionContextInterceptor>();
     services.AddDbContext<ApplicationDbContext>((provider, options) =>
     {
-        options.UseSqlServer(connectionString);
+        options.UseSqlServer(connection);
+
         options.AddInterceptors(provider.GetRequiredService<TenantSessionContextInterceptor>());
     });
     services.AddIdentityCore<IdentityUser>()
@@ -192,15 +200,17 @@ static ServiceProvider CreateProvider(string connectionString, Guid? institution
 }
 
 static async Task SeedInstitutionAsync(
-    string connectionString,
+    SqlConnection connection,
+    SqlTransaction transaction,
     Guid institutionId,
     IReadOnlyCollection<TestAccount> accounts,
     IReadOnlyDictionary<string, string> userIds,
     bool ownerOnly = false)
 {
-    await using var provider = CreateProvider(connectionString, institutionId);
+    await using var provider = CreateProvider(connection, transaction, institutionId);
     await using var scope = provider.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.UseTransactionAsync(transaction);
     var appliedPermissions = await db.PermissionDefinitions.AsNoTracking().Select(item => item.Code).ToListAsync();
     if (appliedPermissions.Count == 0)
         throw new InvalidOperationException("Permission catalog is empty. Apply the authorization migrations before seeding.");
