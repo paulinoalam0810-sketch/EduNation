@@ -37,18 +37,26 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
             return;
         }
 
-        var membershipIsActive = await _dbContext.UserInstitutions
-            .AnyAsync(membership =>
-                membership.UserId == userId
+        var membershipRole = await _dbContext.UserInstitutions
+            .Where(membership => membership.UserId == userId
                 && membership.InstitutionId == institutionId
-                && membership.Status == MembershipStatus.Active);
+                && membership.Status == MembershipStatus.Active)
+            .Select(membership => membership.AccountType)
+            .SingleOrDefaultAsync();
 
-        if (!membershipIsActive) return;
+        if (string.IsNullOrWhiteSpace(membershipRole)) return;
 
-        // Learner, teacher and guardian accounts must use identity-bound self-service routes.
-        // They must not inherit institution-wide grade/attendance visibility from a broad role permission.
-        var roles = context.User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var hasAdministrativeRole = roles.Overlaps(["Owner", "Admin", "Coordinator"]);
+        // Account classification is stored separately from effective authorization roles.
+        // Replacing a Student/Teacher/Guardian role with a custom role must not elevate the account.
+        var accountType = membershipRole.Trim();
+        if (accountType.Equals("Student", StringComparison.OrdinalIgnoreCase)
+            || accountType.Equals("Guardian", StringComparison.OrdinalIgnoreCase)
+            || accountType.Equals("Parent", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (accountType.Equals("Teacher", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(requirement.PermissionCode, "courses.read", StringComparison.Ordinal))
+            return;
         if (requirement.PermissionCode == "institution.settings.manage")
         {
             var isInstitutionAdministrator = await (
@@ -67,15 +75,6 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
                 return;
             }
         }
-
-        // Learners and guardians only use identity-bound self-service routes.
-        // Teachers may read course catalog data; other access is section-scoped.
-        if (!hasAdministrativeRole && roles.Overlaps(["Student", "Guardian", "Parent"]))
-            return;
-
-        if (!hasAdministrativeRole && roles.Contains("Teacher")
-            && !string.Equals(requirement.PermissionCode, "courses.read", StringComparison.Ordinal))
-            return;
 
         var hasPermission = await (
             from assignment in _dbContext.UserInstitutionRoles

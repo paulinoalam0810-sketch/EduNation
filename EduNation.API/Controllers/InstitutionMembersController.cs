@@ -40,8 +40,12 @@ public sealed class InstitutionMembersController : ControllerBase
         if (_tenantContext.InstitutionId != institutionId) return Forbid();
         if (request?.RoleIds is null || request.RoleIds.Count == 0) return BadRequest();
 
+        var actingUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(actingUserId)) return Forbid();
+
         var status = await _members.ReplaceRolesAsync(
-            institutionId, userId, request.RoleIds, User.IsInRole("SuperAdmin"), cancellationToken);
+            institutionId, actingUserId, userId, request.RoleIds, User.IsInRole("SuperAdmin"), cancellationToken);
         return MapStatus(status);
     }
 
@@ -93,6 +97,8 @@ public sealed class InstitutionMembersController : ControllerBase
         MemberManagementStatus.Inactive => Conflict(new { error = "Only active members can receive roles or be suspended." }),
         MemberManagementStatus.InvalidRoles => BadRequest(new { error = "One or more roles are invalid for this institution." }),
         MemberManagementStatus.OwnerAssignmentRequiresSuperAdmin => Forbid(),
+        MemberManagementStatus.AdminAssignmentRequiresOwner => Forbid(),
+        MemberManagementStatus.RestrictedAccountType => Forbid(),
         MemberManagementStatus.LastOwner => Conflict(new { error = "The institution must always have at least one active Owner." }),
         MemberManagementStatus.NotOwner => Forbid(),
         MemberManagementStatus.InvalidOwnershipTransfer => BadRequest(new { error = "Choose another active member of this institution to receive ownership." }),

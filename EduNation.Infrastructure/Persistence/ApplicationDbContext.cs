@@ -225,6 +225,8 @@ namespace EduNation.Infrastructure.Persistence
                     || name.Contains("StorageKey", StringComparison.OrdinalIgnoreCase)
                     || name.Contains("Sha256", StringComparison.OrdinalIgnoreCase)
                     || name.Contains("UploadedByUserId", StringComparison.OrdinalIgnoreCase)
+                    || ((entry.Entity is Student || entry.Entity is Teacher || entry.Entity is Guardian)
+                        && (name == "FirstName" || name == "LastName"))
                     || (entry.Entity is PrivacyRequest
                         && (name == nameof(PrivacyRequest.Description) || name == nameof(PrivacyRequest.ResolutionNote)))
                     || (entry.Entity is InstitutionDataRetentionPolicy

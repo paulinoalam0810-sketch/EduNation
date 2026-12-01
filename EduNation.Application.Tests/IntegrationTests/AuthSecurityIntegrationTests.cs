@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using EduNation.Application.Tests.Infrastructure;
+using EduNation.API.Security;
 using EduNation.Infrastructure.Persistence;
 
 namespace EduNation.Application.Tests.Integration;
@@ -28,6 +29,68 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
     {
         _client.Dispose();
         _factory.Dispose();
+    }
+
+    [Fact]
+    public async Task RefreshToken_CannotBeRotatedForAnotherInstitution()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+        var issued = await service.IssueAsync(
+            "integration-test-user", null, CancellationToken.None, InstitutionId);
+
+        var crossInstitutionRotation = await service.RotateAsync(
+            issued.RawToken, null, CancellationToken.None, Guid.NewGuid());
+        Assert.Null(crossInstitutionRotation);
+
+        var sameInstitutionRotation = await service.RotateAsync(
+            issued.RawToken, null, CancellationToken.None, InstitutionId);
+        Assert.NotNull(sameInstitutionRotation);
+
+        await service.RevokeAllAsync("integration-test-user", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task CustomRole_WithSensitivePermission_MustConfigureMfaBeforeLogin()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var role = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var permission = new EduNation.Domain.Entities.InstitutionRolePermission(
+            InstitutionId, role.Id, "privacy.manage");
+        db.InstitutionRolePermissions.Add(permission);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            using var scopedClient = _factory.CreateAnonymousClient();
+            scopedClient.DefaultRequestHeaders.Add("X-Institution-Id", InstitutionId.ToString());
+
+            using var login = await scopedClient.PostAsJsonAsync("/api/auth/login", new
+            {
+                Email = "integration-test-user@edunation.test",
+                Password = "TestPassword123!",
+                InstitutionId
+            });
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            using var loginDocument = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+            Assert.True(loginDocument.RootElement.GetProperty("requiresMfaSetup").GetBoolean());
+
+            using var setup = await scopedClient.PostAsJsonAsync("/api/auth/mfa/setup", new
+            {
+                Email = "integration-test-user@edunation.test",
+                Password = "TestPassword123!"
+            });
+            Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
+            using var setupDocument = JsonDocument.Parse(await setup.Content.ReadAsStringAsync());
+            Assert.False(string.IsNullOrWhiteSpace(setupDocument.RootElement.GetProperty("sharedKey").GetString()));
+        }
+        finally
+        {
+            db.InstitutionRolePermissions.Remove(permission);
+            await db.SaveChangesAsync();
+        }
     }
 
     [Fact]
@@ -449,12 +512,14 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
     [Fact]
     public async Task Login_ShouldIssueShortLivedAccessAndRefreshTokens()
     {
+        var twoFactorCode = await EnableTestUserMfaAsync();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
             Content = JsonContent.Create(new
             {
                 Email = "integration-test-user@edunation.test",
-                Password = "TestPassword123!"
+                Password = "TestPassword123!",
+                TwoFactorCode = twoFactorCode
             })
         };
         request.Headers.Add("X-Institution-Id", InstitutionId.ToString());
@@ -477,12 +542,14 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
     [Fact]
     public async Task Refresh_ShouldRotateHttpOnlyCookie_AndRejectReuse()
     {
+        var twoFactorCode = await EnableTestUserMfaAsync();
         using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
             Content = JsonContent.Create(new
             {
                 Email = "integration-test-user@edunation.test",
-                Password = "TestPassword123!"
+                Password = "TestPassword123!",
+                TwoFactorCode = twoFactorCode
             })
         };
         loginRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
@@ -522,12 +589,14 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
     [Fact]
     public async Task Refresh_ShouldRejectCookieRequestsWithoutWebClientHeader()
     {
+        var twoFactorCode = await EnableTestUserMfaAsync();
         using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
             Content = JsonContent.Create(new
             {
                 Email = "integration-test-user@edunation.test",
-                Password = "TestPassword123!"
+                Password = "TestPassword123!",
+                TwoFactorCode = twoFactorCode
             })
         };
         loginRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
@@ -551,12 +620,14 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
     [Fact]
     public async Task Logout_ShouldRevokeRefreshSessionsAndClearCookie()
     {
+        var twoFactorCode = await EnableTestUserMfaAsync();
         using var loginRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
             Content = JsonContent.Create(new
             {
                 Email = "integration-test-user@edunation.test",
-                Password = "TestPassword123!"
+                Password = "TestPassword123!",
+                TwoFactorCode = twoFactorCode
             })
         };
         loginRequest.Headers.Add("X-Institution-Id", InstitutionId.ToString());
@@ -609,6 +680,21 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid.token.value");
         var response = await _client.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    private async Task<string> EnableTestUserMfaAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var user = await userManager.FindByEmailAsync("integration-test-user@edunation.test");
+        Assert.NotNull(user);
+
+        await userManager.ResetAuthenticatorKeyAsync(user);
+        var sharedKey = await userManager.GetAuthenticatorKeyAsync(user);
+        Assert.False(string.IsNullOrWhiteSpace(sharedKey));
+        var result = await userManager.SetTwoFactorEnabledAsync(user, true);
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(error => error.Description)));
+        return GenerateTotpCode(sharedKey!);
     }
 
     private static string GenerateTotpCode(string base32Secret)

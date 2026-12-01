@@ -14,18 +14,29 @@ public sealed class RefreshTokenService : IRefreshTokenRevoker
     public RefreshTokenService(ApplicationDbContext dbContext) => _dbContext = dbContext;
 
     public async Task<(string RawToken, RefreshToken Entity)> IssueAsync(
-        string userId, string? ipAddress, CancellationToken cancellationToken)
+        string userId, string? ipAddress, CancellationToken cancellationToken, Guid? institutionId = null)
     {
         var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
         var entity = new RefreshToken(
             userId,
             Hash(rawToken),
             DateTimeOffset.UtcNow.AddDays(7),
-            ipAddress);
+            ipAddress,
+            institutionId);
 
         await _dbContext.RefreshTokens.AddAsync(entity, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return (rawToken, entity);
+    }
+
+    public async Task<Guid?> GetInstitutionIdAsync(string rawToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawToken)) return null;
+        var hash = Hash(rawToken);
+        return await _dbContext.RefreshTokens
+            .Where(token => token.TokenHash == hash)
+            .Select(token => token.InstitutionId)
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<string?> GetUserIdAsync(string rawToken, CancellationToken cancellationToken)
@@ -39,7 +50,7 @@ public sealed class RefreshTokenService : IRefreshTokenRevoker
     }
 
     public async Task<(string RawToken, RefreshToken Entity)?> RotateAsync(
-        string rawToken, string? ipAddress, CancellationToken cancellationToken)
+        string rawToken, string? ipAddress, CancellationToken cancellationToken, Guid? institutionId = null)
     {
         if (string.IsNullOrWhiteSpace(rawToken)) return null;
 
@@ -68,12 +79,16 @@ public sealed class RefreshTokenService : IRefreshTokenRevoker
             return null;
         }
 
+        if (current.InstitutionId.HasValue && current.InstitutionId != institutionId)
+            return null;
+
         var replacementRaw = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
         var replacement = new RefreshToken(
             current.UserId,
             Hash(replacementRaw),
             now.AddDays(7),
-            ipAddress);
+            ipAddress,
+            institutionId ?? current.InstitutionId);
 
         current.Revoke(now, replacement.TokenHash);
         await _dbContext.RefreshTokens.AddAsync(replacement, cancellationToken);

@@ -13,6 +13,7 @@ namespace EduNation.Infrastructure.Persistence.Configurations
             builder.Property(userInstitution => userInstitution.UserId).IsRequired().HasMaxLength(450);
             builder.Property(userInstitution => userInstitution.InstitutionId).IsRequired();
             builder.Property(userInstitution => userInstitution.Role).IsRequired().HasMaxLength(50);
+            builder.Property(userInstitution => userInstitution.AccountType).IsRequired().HasMaxLength(30);
             builder.Property(userInstitution => userInstitution.CreatedAt).IsRequired();
             builder.HasOne<Microsoft.AspNetCore.Identity.IdentityUser>().WithMany()
                 .HasForeignKey(userInstitution => userInstitution.UserId)

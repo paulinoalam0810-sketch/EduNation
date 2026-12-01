@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EduNation.Application.Tests.Infrastructure;
+using EduNation.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -14,13 +15,35 @@ public sealed class PrivacyControllerIntegrationTests
     public async Task User_CanExportDataAndCreateListAndCancelPrivacyRequest()
     {
         using var factory = new CustomWebApplicationFactory();
-        using var client = factory.CreateClient();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EduNation.Infrastructure.Persistence.ApplicationDbContext>();
+            db.AuditLogs.Add(new AuditLog(
+                Guid.Parse("00000000-0000-0000-0000-000000000001"),
+                "integration-test-user",
+                "Student",
+                "privacy-export-redaction-test",
+                "Updated",
+                """{"changes":{"FirstName":{"before":"PrivateFirstName","after":"NewFirstName"},"LastName":{"before":"PrivateLastName","after":"NewLastName"}},"truncated":false}"""));
+            await db.SaveChangesAsync();
+        }
 
+        using var client = factory.CreateClient();
         var export = await client.GetAsync("/api/privacy/export");
-        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        var exportFailure = await export.Content.ReadAsStringAsync();
+        Assert.True(export.StatusCode == HttpStatusCode.OK, exportFailure);
         Assert.Equal("application/json", export.Content.Headers.ContentType?.MediaType);
         var exportJson = await export.Content.ReadAsStringAsync();
         Assert.Contains("integration-test-user@edunation.test", exportJson);
+        Assert.Contains("\"guardianRelationships\"", exportJson);
+        Assert.Contains("\"financialRecords\"", exportJson);
+        Assert.Contains("\"notifications\"", exportJson);
+        Assert.Contains("\"auditActivity\"", exportJson);
+        Assert.Contains("[redacted]", exportJson);
+        Assert.DoesNotContain("PrivateFirstName", exportJson);
+        Assert.DoesNotContain("NewFirstName", exportJson);
+        Assert.DoesNotContain("PrivateLastName", exportJson);
+        Assert.DoesNotContain("NewLastName", exportJson);
 
         var created = await client.PostAsJsonAsync("/api/privacy/requests", new
         {

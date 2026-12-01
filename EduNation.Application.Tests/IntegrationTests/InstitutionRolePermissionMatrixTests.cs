@@ -6,6 +6,7 @@ using EduNation.Application.Tests.Infrastructure;
 using EduNation.Domain.Entities;
 using EduNation.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EduNation.Application.Tests.Integration;
@@ -217,6 +218,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             db.UserInstitutionRoles.Remove(originalAssignment);
             db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, studentRole.Id));
             membership.ChangeLegacyRole(studentRole.Name);
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Student";
             await db.SaveChangesAsync();
 
             using var client = _factory.CreateAuthenticatedClient("Student", InstitutionId);
@@ -235,10 +237,207 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             db.UserInstitutionRoles.Remove(assignment);
             db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, originalRole.Id));
             membership.ChangeLegacyRole(originalRole.Name);
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Staff";
             db.InstitutionRolePermissions.RemoveRange(injected);
             await db.SaveChangesAsync();
         }
     }
+    [Fact]
+    public async Task MemberManager_CannotPromoteAnotherMemberToAdmin()
+    {
+        const string targetUserId = "admin-promotion-target";
+        using var scope = _factory.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        var userManager = services.GetRequiredService<UserManager<IdentityUser>>();
+
+        var actorRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var adminRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "ADMIN");
+        if (!await db.InstitutionRolePermissions.AnyAsync(item =>
+                item.InstitutionId == InstitutionId
+                && item.InstitutionRoleId == actorRole.Id
+                && item.PermissionCode == "institution.members.manage"))
+        {
+            db.InstitutionRolePermissions.Add(new InstitutionRolePermission(
+                InstitutionId, actorRole.Id, "institution.members.manage"));
+        }
+
+        var targetUser = await userManager.FindByIdAsync(targetUserId);
+        if (targetUser is null)
+        {
+            targetUser = new IdentityUser
+            {
+                Id = targetUserId,
+                UserName = targetUserId,
+                Email = "admin-promotion-target@edunation.test",
+                EmailConfirmed = true
+            };
+            var createResult = await userManager.CreateAsync(targetUser, "TestPassword123!");
+            Assert.True(createResult.Succeeded, string.Join("; ", createResult.Errors.Select(error => error.Description)));
+        }
+
+        if (!await db.UserInstitutions.AnyAsync(item =>
+                item.UserId == targetUserId && item.InstitutionId == InstitutionId))
+        {
+            db.UserInstitutions.Add(new UserInstitution(targetUserId, InstitutionId, actorRole.Name));
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(targetUserId, InstitutionId, actorRole.Id));
+        }
+
+        await db.SaveChangesAsync();
+
+        using var client = _factory.CreateAuthenticatedClient("TestOperator", InstitutionId);
+        using var response = await client.PutAsJsonAsync(
+            $"/api/institutions/{InstitutionId}/members/{targetUserId}/roles",
+            new { roleIds = new[] { adminRole.Id } });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        var persistedRoleIds = await db.UserInstitutionRoles.AsNoTracking()
+            .Where(item => item.UserId == targetUserId && item.InstitutionId == InstitutionId)
+            .Select(item => item.InstitutionRoleId)
+            .ToListAsync();
+        Assert.Equal(new[] { actorRole.Id }, persistedRoleIds);
+    }
+
+    [Fact]
+    public async Task Owner_CannotPromoteStudentAccountToAdmin()
+    {
+        const string targetUserId = "student-admin-promotion-target";
+        using var scope = _factory.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        var userManager = services.GetRequiredService<UserManager<IdentityUser>>();
+        var actorMembership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var actorRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var ownerRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "OWNER");
+        var studentRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "STUDENT");
+        var adminRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "ADMIN");
+
+        var targetUser = await userManager.FindByIdAsync(targetUserId);
+        if (targetUser is null)
+        {
+            targetUser = new IdentityUser
+            {
+                Id = targetUserId,
+                UserName = targetUserId,
+                Email = "student-admin-promotion-target@edunation.test",
+                EmailConfirmed = true
+            };
+            var createResult = await userManager.CreateAsync(targetUser, "TestPassword123!");
+            Assert.True(createResult.Succeeded, string.Join("; ", createResult.Errors.Select(error => error.Description)));
+        }
+
+        if (!await db.UserInstitutions.AnyAsync(item =>
+                item.UserId == targetUserId && item.InstitutionId == InstitutionId))
+        {
+            db.UserInstitutions.Add(new UserInstitution(targetUserId, InstitutionId, studentRole.Name));
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(targetUserId, InstitutionId, studentRole.Id));
+        }
+
+        var actorAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        db.UserInstitutionRoles.Remove(actorAssignment);
+        db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, ownerRole.Id));
+        actorMembership.ChangeLegacyRole(ownerRole.Name);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            using var client = _factory.CreateAuthenticatedClient("Owner", InstitutionId);
+            using var response = await client.PutAsJsonAsync(
+                $"/api/institutions/{InstitutionId}/members/{targetUserId}/roles",
+                new { roleIds = new[] { adminRole.Id } });
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            var targetMembership = await db.UserInstitutions.SingleAsync(item =>
+                item.UserId == targetUserId && item.InstitutionId == InstitutionId);
+            Assert.Equal("Student", targetMembership.AccountType);
+        }
+        finally
+        {
+            var targetAssignments = await db.UserInstitutionRoles
+                .Where(item => item.UserId == targetUserId && item.InstitutionId == InstitutionId)
+                .ToListAsync();
+            db.UserInstitutionRoles.RemoveRange(targetAssignments);
+            var targetMembership = await db.UserInstitutions.SingleOrDefaultAsync(item =>
+                item.UserId == targetUserId && item.InstitutionId == InstitutionId);
+            if (targetMembership is not null) db.UserInstitutions.Remove(targetMembership);
+            var currentActorAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+            db.UserInstitutionRoles.Remove(currentActorAssignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, actorRole.Id));
+            actorMembership.ChangeLegacyRole(actorRole.Name);
+            await db.SaveChangesAsync();
+            var persistedTarget = await userManager.FindByIdAsync(targetUserId);
+            if (persistedTarget is not null) await userManager.DeleteAsync(persistedTarget);
+        }
+    }
+
+    [Fact]
+    public async Task StudentAccount_WithCustomRoleAndSensitivePermission_IsStillDenied()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var originalRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var originalAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+
+        var customRole = await db.InstitutionRoles.SingleOrDefaultAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "STUDENTCUSTOMADMINPROBE");
+        if (customRole is null)
+        {
+            customRole = new InstitutionRole(InstitutionId, "StudentCustomAdminProbe", isSystem: false);
+            db.InstitutionRoles.Add(customRole);
+            await db.SaveChangesAsync();
+        }
+
+        var permission = new InstitutionRolePermission(InstitutionId, customRole.Id, "privacy.manage");
+        var permissionAlreadyExists = await db.InstitutionRolePermissions.AnyAsync(item =>
+            item.InstitutionId == InstitutionId
+            && item.InstitutionRoleId == customRole.Id
+            && item.PermissionCode == "privacy.manage");
+        if (!permissionAlreadyExists) db.InstitutionRolePermissions.Add(permission);
+
+        try
+        {
+            db.UserInstitutionRoles.Remove(originalAssignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(
+                "integration-test-user", InstitutionId, customRole.Id));
+            membership.ChangeLegacyRole(customRole.Name);
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Student";
+            await db.SaveChangesAsync();
+
+            using var client = _factory.CreateAuthenticatedClient("StudentCustomAdminProbe", InstitutionId);
+            using var response = await client.GetAsync("/api/privacy/retention-policy");
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal(customRole.Name, membership.Role);
+            Assert.Equal("Student", membership.AccountType);
+        }
+        finally
+        {
+            var currentAssignment = await db.UserInstitutionRoles.SingleAsync(item =>
+                item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+            db.UserInstitutionRoles.Remove(currentAssignment);
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(
+                "integration-test-user", InstitutionId, originalRole.Id));
+            membership.ChangeLegacyRole(originalRole.Name);
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Staff";
+            if (!permissionAlreadyExists) db.InstitutionRolePermissions.Remove(permission);
+            await db.SaveChangesAsync();
+        }
+    }
+
     private static async Task AssignRoleAsync(ApplicationDbContext db, string roleName)
     {
         var role = await db.InstitutionRoles.SingleAsync(item =>
@@ -251,6 +450,13 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
         var membership = await db.UserInstitutions.SingleAsync(item =>
             item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
         db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = roleName;
+        db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = roleName switch
+        {
+            "Student" => "Student",
+            "Teacher" => "Teacher",
+            "Guardian" or "Parent" => "Guardian",
+            _ => "Staff"
+        };
         await db.SaveChangesAsync();
     }
 
@@ -265,6 +471,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
         db.UserInstitutionRoles.Add(new UserInstitutionRole(
             "integration-test-user", InstitutionId, originalRole.Id));
         db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = "TestOperator";
+        db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Staff";
         await db.SaveChangesAsync();
     }
 }

@@ -4,6 +4,7 @@ public sealed class RefreshToken
 {
     public Guid Id { get; private set; }
     public string UserId { get; private set; } = string.Empty;
+    public Guid? InstitutionId { get; private set; }
     public string TokenHash { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
@@ -14,13 +15,14 @@ public sealed class RefreshToken
 
     private RefreshToken() { }
 
-    public RefreshToken(string userId, string tokenHash, DateTimeOffset expiresAt, string? createdByIp)
+    public RefreshToken(string userId, string tokenHash, DateTimeOffset expiresAt, string? createdByIp, Guid? institutionId = null)
     {
         if (string.IsNullOrWhiteSpace(userId)) throw new ArgumentException("User is required.", nameof(userId));
         if (string.IsNullOrWhiteSpace(tokenHash) || tokenHash.Length != 64) throw new ArgumentException("Invalid token hash.", nameof(tokenHash));
         if (expiresAt <= DateTimeOffset.UtcNow) throw new ArgumentException("Expiration must be in the future.", nameof(expiresAt));
         Id = Guid.NewGuid();
         UserId = userId;
+        InstitutionId = institutionId;
         TokenHash = tokenHash;
         CreatedAt = DateTimeOffset.UtcNow;
         ExpiresAt = expiresAt;

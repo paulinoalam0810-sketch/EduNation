@@ -20,6 +20,7 @@ import { InstitutionSettingsRoute } from '../features/institutions/InstitutionSe
 import { InstitutionRolesRoute } from '../features/institutions/InstitutionRolesRoute'
 import { ProtectedRoute } from './ProtectedRoute'
 import { StaffRoute } from './StaffRoute'
+import { SuperAdminPage } from '../features/superadmin/SuperAdminPage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { index: true, element: <DashboardPage /> },
+          { path: 'superadmin', element: <SuperAdminPage /> },
           { path: 'documents', element: <DocumentsPage /> },
           { path: 'privacy', element: <PrivacyPage /> },
           {

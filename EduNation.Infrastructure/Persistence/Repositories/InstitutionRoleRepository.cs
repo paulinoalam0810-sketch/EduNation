@@ -71,6 +71,12 @@ public sealed class InstitutionRoleRepository : IInstitutionRoleRepository
     public async Task ReplaceRolePermissionsAsync(
         Guid institutionId, Guid roleId, IReadOnlyCollection<string> permissionCodes, CancellationToken cancellationToken)
     {
+        var affectedUserIds = await _db.UserInstitutionRoles
+            .Where(item => item.InstitutionId == institutionId && item.InstitutionRoleId == roleId)
+            .Select(item => item.UserId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
         var existing = await _db.InstitutionRolePermissions
             .Where(item => item.InstitutionId == institutionId && item.InstitutionRoleId == roleId)
             .ToListAsync(cancellationToken);
@@ -78,6 +84,24 @@ public sealed class InstitutionRoleRepository : IInstitutionRoleRepository
 
         foreach (var code in permissionCodes)
             _db.InstitutionRolePermissions.Add(new InstitutionRolePermission(institutionId, roleId, code));
+
+        // Permission changes can newly expose sensitive operations. Revoke existing access and refresh
+        // sessions so every affected member must authenticate again under the current MFA policy.
+        if (affectedUserIds.Count > 0)
+        {
+            var users = await _db.Users
+                .Where(user => affectedUserIds.Contains(user.Id))
+                .ToListAsync(cancellationToken);
+            foreach (var user in users)
+                user.SecurityStamp = Guid.NewGuid().ToString();
+
+            var now = DateTimeOffset.UtcNow;
+            var refreshTokens = await _db.RefreshTokens
+                .Where(token => affectedUserIds.Contains(token.UserId) && token.RevokedAt == null)
+                .ToListAsync(cancellationToken);
+            foreach (var token in refreshTokens)
+                token.Revoke(now);
+        }
 
         await _db.SaveChangesAsync(cancellationToken);
     }

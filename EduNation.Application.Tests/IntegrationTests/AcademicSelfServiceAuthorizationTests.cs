@@ -36,6 +36,13 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             db.UserInstitutionRoles.Remove(currentAssignment);
             db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, targetRole.Id));
             db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = roleName;
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = roleName switch
+            {
+                "Student" => "Student",
+                "Teacher" => "Teacher",
+                "Guardian" => "Guardian",
+                _ => "Staff"
+            };
             await db.SaveChangesAsync();
 
             using (var client = _factory.CreateAuthenticatedClient(roleName, InstitutionId))
@@ -65,6 +72,7 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             db.UserInstitutionRoles.Add(new UserInstitutionRole(
                 "integration-test-user", InstitutionId, testOperatorRole.Id));
             db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = "TestOperator";
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Staff";
             await db.SaveChangesAsync();
         }
     }
@@ -152,6 +160,13 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             db.UserInstitutionRoles.Remove(assignment);
             db.UserInstitutionRoles.Add(new UserInstitutionRole("integration-test-user", InstitutionId, role.Id));
             db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = roleName;
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = roleName switch
+            {
+                "Student" => "Student",
+                "Teacher" => "Teacher",
+                "Guardian" => "Guardian",
+                _ => "Staff"
+            };
             await db.SaveChangesAsync();
         }
 
@@ -256,6 +271,7 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             db.UserInstitutionRoles.Add(new UserInstitutionRole(
                 "integration-test-user", InstitutionId, operatorRole.Id));
             db.Entry(membership).Property(nameof(UserInstitution.Role)).CurrentValue = "TestOperator";
+            db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Staff";
             await db.SaveChangesAsync();
         }
     }

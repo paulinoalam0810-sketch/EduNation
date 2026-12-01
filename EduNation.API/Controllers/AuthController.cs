@@ -67,9 +67,11 @@ public sealed class AuthController : ControllerBase
             return Unauthorized();
 
         var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
-        var hasInstitutionAdminRole = await _authRepository
-            .HasActiveInstitutionAdministratorMembershipAsync(user.Id, HttpContext.RequestAborted);
-        if (!isSuperAdmin && !hasInstitutionAdminRole) return Forbid();
+        var hasInstitutionSensitivePermissions = Guid.TryParse(Request.Headers["X-Institution-Id"], out var institutionId)
+            && institutionId != Guid.Empty
+            && await _authRepository.HasSensitiveInstitutionPermissionsAsync(
+                user.Id, institutionId, HttpContext.RequestAborted);
+        if (!isSuperAdmin && !hasInstitutionSensitivePermissions) return Forbid();
         if (user.TwoFactorEnabled) return Conflict(new { error = "MFA is already enabled." });
 
         await _userManager.ResetAuthenticatorKeyAsync(user);
@@ -108,6 +110,11 @@ public sealed class AuthController : ControllerBase
 
         var result = await _userManager.SetTwoFactorEnabledAsync(user, true);
         if (!result.Succeeded) return BadRequest(result.Errors.Select(error => new { error.Code, error.Description }));
+
+        // Sessions created before MFA enrollment cannot be treated as MFA-verified sessions.
+        await _userManager.UpdateSecurityStampAsync(user);
+        await _refreshTokens.RevokeAllAsync(user.Id, HttpContext.RequestAborted);
+        await RevokeSuperAdminGrantsAsync(user.Id, "MFA was enabled for this account.", HttpContext.RequestAborted);
         await _userManager.ResetAccessFailedCountAsync(user);
         var recoveryCodes = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
         return Ok(new { recoveryCodes });
@@ -254,43 +261,17 @@ public sealed class AuthController : ControllerBase
         var isSuperAdmin = globalRoles.Contains("SuperAdmin", StringComparer.Ordinal);
         var memberships = await GetActiveMemberships(user.Id, cancellationToken);
 
-        var hasAdministrativeRole = isSuperAdmin || memberships.Any(item =>
-            item.RoleNames.Any(role =>
-                string.Equals(role, "Owner", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(role, "Coordinator", StringComparison.OrdinalIgnoreCase)));
-
-        if (hasAdministrativeRole)
-        {
-            if (!user.TwoFactorEnabled)
-                return Ok(new { requiresMfaSetup = true, user.Id, user.Email });
-
-            if (string.IsNullOrWhiteSpace(request.TwoFactorCode)
-                && string.IsNullOrWhiteSpace(request.RecoveryCode))
-                return Ok(new { requiresMfa = true, user.Id, user.Email });
-
-            var validAuthenticatorCode = !string.IsNullOrWhiteSpace(request.TwoFactorCode)
-                && await _userManager.VerifyTwoFactorTokenAsync(
-                    user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.TwoFactorCode);
-            var validRecoveryCode = !validAuthenticatorCode
-                && !string.IsNullOrWhiteSpace(request.RecoveryCode)
-                && (await _userManager.RedeemTwoFactorRecoveryCodeAsync(user, request.RecoveryCode)).Succeeded;
-            if (!validAuthenticatorCode && !validRecoveryCode)
-            {
-                await _userManager.AccessFailedAsync(user);
-                return Unauthorized();
-            }
-        }
-
-        await _userManager.ResetAccessFailedCountAsync(user);
-
         Guid? requestedInstitutionId = request.InstitutionId;
         if (!requestedInstitutionId.HasValue
             && Guid.TryParse(Request.Headers["X-Institution-Id"], out var headerInstitutionId))
             requestedInstitutionId = headerInstitutionId;
 
         if (isSuperAdmin && !requestedInstitutionId.HasValue)
+        {
+            var mfaResult = await ValidateLoginMfaAsync(user, request);
+            if (mfaResult is not null) return mfaResult;
             return await CreateSession(user, null, ["SuperAdmin"], true, cancellationToken);
+        }
 
         if (requestedInstitutionId.HasValue)
         {
@@ -299,6 +280,17 @@ public sealed class AuthController : ControllerBase
 
             var selected = memberships.SingleOrDefault(item => item.InstitutionId == requestedInstitutionId.Value);
             if (selected is null) return Forbid();
+
+            // MFA is based on effective permissions in the selected institution, not role names.
+            var requiresMfa = await _authRepository.HasSensitiveInstitutionPermissionsAsync(
+                user.Id, selected.InstitutionId, cancellationToken);
+            if (requiresMfa)
+            {
+                var mfaResult = await ValidateLoginMfaAsync(user, request);
+                if (mfaResult is not null) return mfaResult;
+            }
+
+            await _userManager.ResetAccessFailedCountAsync(user);
             return await CreateSession(user, selected.InstitutionId, selected.RoleNames, isSuperAdmin: false, cancellationToken);
         }
 
@@ -319,6 +311,32 @@ public sealed class AuthController : ControllerBase
         }
 
         return Unauthorized();
+    }
+
+    private async Task<IActionResult?> ValidateLoginMfaAsync(
+        IdentityUser user, LoginRequest request)
+    {
+        if (!user.TwoFactorEnabled)
+            return Ok(new { requiresMfaSetup = true, user.Id, user.Email });
+
+        if (string.IsNullOrWhiteSpace(request.TwoFactorCode)
+            && string.IsNullOrWhiteSpace(request.RecoveryCode))
+            return Ok(new { requiresMfa = true, user.Id, user.Email });
+
+        var validAuthenticatorCode = !string.IsNullOrWhiteSpace(request.TwoFactorCode)
+            && await _userManager.VerifyTwoFactorTokenAsync(
+                user, _userManager.Options.Tokens.AuthenticatorTokenProvider, request.TwoFactorCode);
+        var validRecoveryCode = !validAuthenticatorCode
+            && !string.IsNullOrWhiteSpace(request.RecoveryCode)
+            && (await _userManager.RedeemTwoFactorRecoveryCodeAsync(user, request.RecoveryCode)).Succeeded;
+        if (!validAuthenticatorCode && !validRecoveryCode)
+        {
+            await _userManager.AccessFailedAsync(user);
+            return Unauthorized();
+        }
+
+        await _userManager.ResetAccessFailedCountAsync(user);
+        return null;
     }
 
     [HttpPost("refresh")]
@@ -360,14 +378,26 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { error = "InstitutionId is required to refresh an institution-scoped session." });
         }
 
+        var storedInstitutionId = await _refreshTokens.GetInstitutionIdAsync(rawRefreshToken, cancellationToken);
+        if (storedInstitutionId.HasValue && storedInstitutionId != institutionId)
+            return Unauthorized();
+
+        // Legacy refresh tokens are not institution-bound. They may be upgraded only for
+        // non-sensitive memberships; sensitive memberships must re-authenticate with MFA.
+        if (!storedInstitutionId.HasValue && institutionId.HasValue
+            && await _authRepository.HasSensitiveInstitutionPermissionsAsync(user.Id, institutionId.Value, cancellationToken))
+            return Unauthorized(new { error = "Sign in again and complete MFA for this institution." });
+
         var rotated = await _refreshTokens.RotateAsync(
             rawRefreshToken,
             HttpContext.Connection.RemoteIpAddress?.ToString(),
-            cancellationToken);
+            cancellationToken,
+            institutionId);
         if (rotated is null) return Unauthorized();
 
         SetRefreshTokenCookie(rotated.Value.RawToken);
-        var accessToken = GenerateAccessToken(user, institutionId, roles, isSuperAdmin);
+        var sessionIsSuperAdmin = !institutionId.HasValue && isSuperAdmin;
+        var accessToken = GenerateAccessToken(user, institutionId, roles, sessionIsSuperAdmin);
         return Ok(new
         {
             token = accessToken,
@@ -429,6 +459,14 @@ public sealed class AuthController : ControllerBase
         var membership = (await GetActiveMemberships(userId, cancellationToken))
             .SingleOrDefault(item => item.InstitutionId == request.InstitutionId);
         if (membership is null && !isSuperAdmin) return Forbid();
+
+        var currentInstitutionId = Guid.TryParse(User.FindFirstValue("institution_id"), out var currentScope)
+            ? currentScope
+            : (Guid?)null;
+        if (!isSuperAdmin && currentInstitutionId != request.InstitutionId
+            && await _authRepository.HasSensitiveInstitutionPermissionsAsync(
+                userId, request.InstitutionId, cancellationToken))
+            return Unauthorized(new { error = "Sign in again and complete MFA for the selected institution." });
 
         if (isSuperAdmin)
         {
@@ -494,7 +532,7 @@ public sealed class AuthController : ControllerBase
         if (!superAdminGrantId.HasValue)
         {
             var refresh = await _refreshTokens.IssueAsync(
-                user.Id, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
+                user.Id, HttpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken, institutionId);
             SetRefreshTokenCookie(refresh.RawToken);
         }
         else

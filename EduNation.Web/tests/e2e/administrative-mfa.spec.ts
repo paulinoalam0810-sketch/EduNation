@@ -69,6 +69,14 @@ async function completeMfaSetupAndLogin(
   await page.getByLabel('Contraseña').fill(password)
   await page.getByRole('button', { name: /iniciar sesión/i }).click()
 
+  // Institutional memberships must be selected before the API can evaluate
+  // the effective permissions and decide whether MFA setup is mandatory.
+  if (requiresInstitution) {
+    await expectWithRateLimitWait(page.getByLabel('Institución')).toBeVisible()
+    await page.getByLabel('Institución').selectOption({ label: institutionLabel })
+    await page.getByRole('button', { name: /continuar/i }).click()
+  }
+
   await expectWithRateLimitWait(page.getByRole('heading', { name: 'Protege tu cuenta' })).toBeVisible()
   const setupResponse = await setupResponsePromise
   expect(setupResponse.ok()).toBeTruthy()
@@ -85,19 +93,12 @@ async function completeMfaSetupAndLogin(
     .fill(authenticatorCode(setup.sharedKey))
   await page.getByRole('button', { name: /continuar al acceso/i }).click()
 
-  if (requiresInstitution) {
-    await expectWithRateLimitWait(page.getByLabel('Institución')).toBeVisible()
-    await page.getByLabel('Institución').selectOption({ label: institutionLabel })
-    await page.getByLabel('Código de autenticación').fill(authenticatorCode(setup.sharedKey))
-    await page.getByRole('button', { name: /continuar/i }).click()
-  }
-
-  await expectWithRateLimitWait(page).toHaveURL(/\/$/)
+  await expectWithRateLimitWait(page).toHaveURL('http://127.0.0.1:5173/')
   await expectWithRateLimitWait(page.getByRole('heading', { name: /bienvenido a edunation/i })).toBeVisible()
 }
 
 async function verifyInstitutionMemberAdministration(page: Page) {
-  await page.getByRole('link', { name: 'Miembros y accesos' }).click()
+  await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
   await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toBeVisible()

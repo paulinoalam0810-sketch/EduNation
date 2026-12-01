@@ -11,6 +11,7 @@ public sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refresh
         builder.ToTable("RefreshTokens");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.UserId).HasMaxLength(450).IsRequired();
+        builder.Property(x => x.InstitutionId);
         builder.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.ReplacedByTokenHash).HasMaxLength(64);
         builder.Property(x => x.CreatedByIp).HasMaxLength(64);

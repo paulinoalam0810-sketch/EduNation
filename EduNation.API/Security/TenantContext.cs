@@ -41,7 +41,8 @@ namespace EduNation.API.Security
                 // These authentication flows validate the supplied membership/password/token before issuing access.
                 var mayUseRequestedScope =
                     path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase)
-                    || path.Equals("/api/auth/refresh", StringComparison.OrdinalIgnoreCase);
+                    || path.Equals("/api/auth/refresh", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/api/auth/mfa/setup", StringComparison.OrdinalIgnoreCase);
 
                 if (mayUseRequestedScope
                     && Guid.TryParse(context.Request.Headers["X-Institution-Id"], out var requestedInstitutionId)

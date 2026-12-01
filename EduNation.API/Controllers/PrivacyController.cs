@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using EduNation.Application.Abstractions.Tenancy;
 using EduNation.Domain.Entities;
 using EduNation.Infrastructure.Persistence;
@@ -41,7 +42,7 @@ public sealed class PrivacyController : ControllerBase
 
         var membership = await _db.UserInstitutions.AsNoTracking()
             .Where(x => x.UserId == userId && x.InstitutionId == institutionId && x.Status == MembershipStatus.Active)
-            .Select(x => new { x.InstitutionId, x.Role, Status = x.Status.ToString(), x.CreatedAt })
+            .Select(x => new { x.InstitutionId, x.Role, x.AccountType, Status = x.Status.ToString(), x.CreatedAt })
             .SingleOrDefaultAsync(ct);
         if (membership is null) return Forbid();
 
@@ -68,10 +69,66 @@ public sealed class PrivacyController : ControllerBase
             .Select(x => new { x.Id, x.EnrollmentId, x.AttendanceSessionId, x.Date, x.Status }).ToListAsync(ct);
         var grades = await _db.Grades.AsNoTracking().Where(x => x.InstitutionId == institutionId && enrollmentIds.Contains(x.EnrollmentId))
             .Select(x => new { x.Id, x.EnrollmentId, x.EvaluationId, x.Score, x.Comments, x.CreatedAt }).ToListAsync(ct);
+        var guardian = normalizedEmail is null ? null : await _db.Guardians.AsNoTracking()
+            .Where(x => x.InstitutionId == institutionId && x.Email == normalizedEmail)
+            .Select(x => new { x.Id, x.FirstName, x.LastName, x.Email, x.PhoneNumber, x.CreatedAt, x.IsActive })
+            .SingleOrDefaultAsync(ct);
+        var guardianIds = guardian is null ? new List<Guid>() : new List<Guid> { guardian.Id };
+        var guardianRelationships = guardianIds.Count == 0
+            ? new List<object>()
+            : (await _db.StudentGuardians.AsNoTracking()
+                .Where(x => x.InstitutionId == institutionId && guardianIds.Contains(x.GuardianId))
+                .Select(x => new { x.Id, x.GuardianId, x.StudentId, x.Relationship, x.IsPrimary, x.IsApproved, x.CreatedAt })
+                .ToListAsync(ct))
+                .Cast<object>().ToList();
+
+        var charges = await _db.StudentCharges.AsNoTracking()
+            .Where(x => x.InstitutionId == institutionId && studentIds.Contains(x.StudentId))
+            .Select(x => new { x.Id, x.StudentId, x.FeeConceptId, x.AcademicPeriodId, x.Description,
+                x.CurrencyCode, x.Amount, x.AdjustedAmount, x.PaidAmount, x.Balance, x.DueDate, x.Status, x.CreatedAt })
+            .ToListAsync(ct);
+        var chargeIds = charges.Select(x => x.Id).ToList();
+        var adjustments = await _db.StudentChargeAdjustments.AsNoTracking()
+            .Where(x => x.InstitutionId == institutionId && chargeIds.Contains(x.StudentChargeId))
+            .Select(x => new { x.Id, x.StudentChargeId, x.Type, x.Amount, x.Reason, x.CreatedAt })
+            .ToListAsync(ct);
+        var payments = await _db.StudentPayments.AsNoTracking()
+            .Where(x => x.InstitutionId == institutionId && studentIds.Contains(x.StudentId))
+            .Select(x => new { x.Id, x.StudentId, x.ReceiptNumber, x.PaymentDate, x.Amount,
+                x.CurrencyCode, x.Method, x.Reference, x.Notes, x.CreatedAt })
+            .ToListAsync(ct);
+        var paymentIds = payments.Select(x => x.Id).ToList();
+        var allocations = await _db.PaymentAllocations.AsNoTracking()
+            .Where(x => x.InstitutionId == institutionId && paymentIds.Contains(x.StudentPaymentId))
+            .Select(x => new { x.Id, x.StudentPaymentId, x.StudentChargeId, x.Amount, x.CreatedAt })
+            .ToListAsync(ct);
+        var notifications = await _db.InstitutionNotifications.AsNoTracking()
+            .Where(x => x.InstitutionId == institutionId && x.RecipientUserId == userId)
+            .Select(x => new { x.Id, x.Type, x.Title, x.Message, x.ActionUrl, x.CreatedAt, x.ReadAt })
+            .ToListAsync(ct);
+        var auditEntries = await _db.AuditLogs.AsNoTracking()
+            .Where(x => x.InstitutionId == institutionId && x.ActorUserId == userId)
+            .Select(x => new { x.EntityType, x.EntityId, x.Action, x.ChangedFields, x.OccurredAt })
+            .ToListAsync(ct);
+        var auditActivity = auditEntries
+            .OrderByDescending(x => x.OccurredAt)
+            .Select(x => new
+            {
+                x.EntityType,
+                x.EntityId,
+                x.Action,
+                ChangedFields = RedactHistoricalPersonalNames(x.EntityType, x.ChangedFields),
+                x.OccurredAt
+            })
+            .ToList();
+
         var documents = await _db.InstitutionDocuments.AsNoTracking()
             .Where(x => x.InstitutionId == institutionId && (x.UploadedByUserId == userId
                 || (student != null && x.StudentId == student.Id)
-                || (teacher != null && x.TeacherId == teacher.Id)))
+                || (teacher != null && x.TeacherId == teacher.Id)
+                || (guardian != null && x.StudentId.HasValue
+                    && _db.StudentGuardians.Any(link => link.InstitutionId == institutionId
+                        && link.GuardianId == guardian.Id && link.StudentId == x.StudentId.Value && link.IsApproved))))
             .Select(x => new { x.Id, x.Category, x.OriginalFileName, x.ContentType, x.Length, x.CreatedAt, x.DeletedAt })
             .ToListAsync(ct);
 
@@ -84,9 +141,14 @@ public sealed class PrivacyController : ControllerBase
             Membership = membership,
             StudentProfile = student,
             TeacherProfile = teacher,
+            GuardianProfile = guardian,
+            GuardianRelationships = guardianRelationships,
             AcademicRecords = new { Enrollments = enrollments, Attendance = attendance, Grades = grades },
+            FinancialRecords = new { Charges = charges, Adjustments = adjustments, Payments = payments, Allocations = allocations },
+            Notifications = notifications,
+            AuditActivity = auditActivity,
             DocumentMetadata = documents,
-            Limitations = new[] { "This export includes account and linked records in the active institution.", "Document file contents and records held by other institutions are not included. Request those separately from each institution." }
+            Limitations = new[] { "This export includes account and linked records in the active institution, including academic and financial records for a matching student profile.", "Guardian relationship metadata and documents shared with linked students are included, but the linked students' academic and financial records are not disclosed to the guardian.", "Document file contents and records held by other institutions are not included. Request those separately from each institution." }
         };
 
         var json = JsonSerializer.Serialize(export, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
@@ -202,6 +264,37 @@ public sealed class PrivacyController : ControllerBase
         catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
         await _db.SaveChangesAsync(ct);
         return Ok(ToResponse(policy));
+    }
+
+    private static string RedactHistoricalPersonalNames(string entityType, string changedFields)
+    {
+        if (entityType is not ("Student" or "Teacher" or "Guardian"))
+            return changedFields;
+
+        try
+        {
+            if (JsonNode.Parse(changedFields) is not JsonObject root
+                || root["changes"] is not JsonObject changes)
+                return "{\"changes\":{},\"truncated\":true}";
+
+            foreach (var propertyName in new[] { "FirstName", "LastName" })
+            {
+                if (changes.ContainsKey(propertyName))
+                {
+                    changes[propertyName] = new JsonObject
+                    {
+                        ["before"] = "[redacted]",
+                        ["after"] = "[redacted]"
+                    };
+                }
+            }
+
+            return root.ToJsonString();
+        }
+        catch (JsonException)
+        {
+            return "{\"changes\":{},\"truncated\":true}";
+        }
     }
 
     private async Task<bool> HasPrivacyManagementPermissionAsync()

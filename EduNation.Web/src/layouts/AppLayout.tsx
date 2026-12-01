@@ -28,7 +28,7 @@ const navigation = [
   { label: 'CUENTA', items: [{ label: 'Privacidad y datos', to: '/privacy', icon: ShieldCheck }] },
 ]
 const routeNames: Record<string, string> = {
-  '/': 'Panel principal', '/students': 'Estudiantes', '/teachers': 'Docentes',
+  '/': 'Panel principal', '/superadmin': 'Panel SuperAdmin', '/students': 'Estudiantes', '/teachers': 'Docentes',
   '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/documents': 'Documentos', '/privacy': 'Privacidad y datos', '/finance': 'Finanzas',
   '/institution': 'Institución', '/institution/members': 'Miembros y accesos', '/institution/roles': 'Roles y permisos',
 }
@@ -125,6 +125,9 @@ export function AppLayout() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          {user?.roles.includes('SuperAdmin') && !user.institutionId && <NavLink to="/superadmin" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
+            <ShieldCheck size={18} /><span>Panel SuperAdmin</span>
+          </NavLink>}
           {canManageInstitutionMembers(user) && user?.institutionId && <NavLink to="/institution/members" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
             <Users size={18} /><span>Miembros y accesos</span>
           </NavLink>}

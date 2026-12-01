@@ -6,6 +6,7 @@ public class UserInstitution
     public Guid InstitutionId { get; private set; }
     // Legacy single-role field retained during the role migration.
     public string Role { get; private set; } = "Student";
+    public string AccountType { get; private set; } = "Student";
     public MembershipStatus Status { get; private set; } = MembershipStatus.Active;
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? SuspendedAt { get; private set; }
@@ -19,6 +20,13 @@ public class UserInstitution
         UserId = userId;
         InstitutionId = institutionId;
         Role = role.Trim();
+        AccountType = role.Trim().ToUpperInvariant() switch
+        {
+            "STUDENT" => "Student",
+            "TEACHER" => "Teacher",
+            "GUARDIAN" or "PARENT" => "Guardian",
+            _ => "Staff"
+        };
         Status = MembershipStatus.Active;
         CreatedAt = DateTimeOffset.UtcNow;
     }

@@ -10,8 +10,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
-    "test:e2e": "playwright test",
-    "test:e2e:admin": "powershell -NoProfile -ExecutionPolicy Bypass -File ..\\scripts\\Run-AdministrativeMfaE2E.ps1"
+    "test:e2e": "playwright test --grep-invert exige",
+    "test:e2e:admin": "powershell -NoProfile -ExecutionPolicy Bypass -File ..\\scripts\\Run-AdministrativeMfaE2E.ps1",
+    "test:e2e:all": "npm run test:e2e && npm run test:e2e:admin"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

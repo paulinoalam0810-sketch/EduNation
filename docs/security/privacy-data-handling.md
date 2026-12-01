@@ -7,9 +7,12 @@ Privacy features are institution-scoped. A signed-in user can export the account
 The JSON export currently includes:
 - Identity account fields that are safe to disclose (email, phone, confirmation and MFA state).
 - Active institution and membership metadata.
-- Student or teacher profile linked by the account email, when one exists.
+- Student, teacher or guardian profile linked by the account email, when one exists.
 - Linked enrollment, attendance and grade records for the matched student.
-- Metadata for documents uploaded by the user or linked to the matched student/teacher.
+- Guardian relationship metadata and metadata for documents shared with approved linked students; a guardian export does not disclose the linked students' academic or financial records.
+- Student charges, adjustments, payments and payment allocations for the matched student.
+- Notifications addressed to the account and the account's own audit activity.
+- Metadata for documents uploaded by the user or linked to the matched student/teacher/approved guardian relationship.
 
 The export deliberately excludes password hashes, security stamps, refresh tokens, authentication secrets, document file contents, and records belonging to other institutions. Document contents must be obtained through the existing authorized document-download workflow. Users who belong to multiple institutions must switch institutions and export each institution separately.
 
@@ -43,7 +46,11 @@ Blank values mean the institution has not configured that period. EduNation does
 - The runtime SQL principal has SELECT/INSERT on privacy requests and UPDATE only on workflow columns; it cannot alter requester identity or request type.
 - Retention policy changes are audited and limited to institution administrators.
 - Export responses use `Cache-Control: no-store`.
-- Sensitive request descriptions, resolution notes and policy notes are redacted from audit snapshots.
+- Sensitive request descriptions, resolution notes, policy notes, and student/teacher/guardian first and last names are redacted from audit snapshots.
+- Institution membership stores an immutable account classification (Staff, Student, Teacher, or Guardian) separately from the mutable authorization role. Assigning a custom role cannot elevate a learner/guardian account.
+- Granting Admin requires the acting member to be an existing Owner or an authorized SuperAdmin; learner, teacher and guardian account types cannot be promoted to Admin or Owner.
+- Login requires MFA for SuperAdmin and for institutional memberships with any effective permission beyond the limited courses.read catalog permission, including custom roles.
+- Refresh tokens are bound to the institution in which the session was created; cross-institution refresh is rejected. Legacy unscoped tokens cannot be upgraded into a sensitive membership without a fresh MFA login.
 
 ## API routes
 

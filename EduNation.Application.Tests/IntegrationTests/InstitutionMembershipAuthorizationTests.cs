@@ -500,9 +500,6 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
             item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "OWNER");
         var testOperatorRole = await db.InstitutionRoles.SingleAsync(item =>
             item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "TESTOPERATOR");
-        var studentRole = await db.InstitutionRoles.SingleAsync(item =>
-            item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "STUDENT");
-
         var currentAssignments = await db.UserInstitutionRoles
             .Where(item => item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId)
             .ToListAsync();
@@ -514,8 +511,8 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
         var successor = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
         var created = await users.CreateAsync(successor, "TestPassword123!");
         Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(error => error.Description)));
-        db.UserInstitutions.Add(new UserInstitution(successor.Id, ActiveInstitutionId, studentRole.Name));
-        db.UserInstitutionRoles.Add(new UserInstitutionRole(successor.Id, ActiveInstitutionId, studentRole.Id));
+        db.UserInstitutions.Add(new UserInstitution(successor.Id, ActiveInstitutionId, testOperatorRole.Name));
+        db.UserInstitutionRoles.Add(new UserInstitutionRole(successor.Id, ActiveInstitutionId, testOperatorRole.Id));
         await db.SaveChangesAsync();
 
         try

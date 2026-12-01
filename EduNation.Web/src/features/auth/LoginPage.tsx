@@ -43,6 +43,7 @@ export function LoginPage() {
     if (result.requiresMfaSetup) {
       const setup = await apiRequest<MfaSetup>('/auth/mfa/setup', {
         method: 'POST',
+        headers: selectedInstitution ? { 'X-Institution-Id': selectedInstitution } : undefined,
         body: JSON.stringify({ email, password }),
       }, false)
       setMfaSetup(setup)
@@ -73,6 +74,7 @@ export function LoginPage() {
     try {
       const result = await apiRequest<MfaEnabled>('/auth/mfa/enable', {
         method: 'POST',
+        headers: selectedInstitution ? { 'X-Institution-Id': selectedInstitution } : undefined,
         body: JSON.stringify({ email, password, code: twoFactorCode }),
       }, false)
       setRecoveryCodes(result.recoveryCodes)
@@ -88,7 +90,7 @@ export function LoginPage() {
     setBusy(true)
     setError('')
     try {
-      await submitLogin()
+      await submitLogin(selectedInstitution || undefined)
     } finally {
       setBusy(false)
     }
@@ -113,7 +115,7 @@ export function LoginPage() {
           <h2>{step === 'institution' ? 'Elige tu institución' : step === 'setup' ? 'Protege tu cuenta' : step === 'recovery' ? 'Guarda tus códigos' : 'Bienvenido de nuevo'}</h2>
           <p className="auth-description">
             {step === 'institution' ? 'Selecciona dónde deseas trabajar en esta sesión.' :
-              step === 'setup' ? 'La autenticación de dos factores es obligatoria para cuentas administrativas.' :
+              step === 'setup' ? 'La autenticación de dos factores es obligatoria para cuentas con permisos sensibles.' :
               step === 'recovery' ? 'Guarda estos códigos en un lugar seguro. Solo se mostrarán ahora.' :
               'Ingresa tus credenciales para acceder a EduNation.'}
           </p>
@@ -121,7 +123,7 @@ export function LoginPage() {
           {error && <div className="auth-error" role="alert">{error}</div>}
 
           {step === 'credentials' || step === 'mfa' ? (
-            <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submitLogin() }}>
+            <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submitLogin(step === 'mfa' ? selectedInstitution || undefined : undefined) }}>
               <label>Correo electrónico<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nombre@institucion.edu" /></label>
               <label>Contraseña<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Tu contraseña" /></label>
               {step === 'mfa' && <>
@@ -139,9 +141,6 @@ export function LoginPage() {
                   <option value="">Selecciona una institución</option>
                   {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.name} ({item.code})</option>)}
                 </select>
-              </label>
-              <label>Código de autenticación
-                <input inputMode="numeric" autoComplete="one-time-code" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value)} placeholder="Solo para cuentas administrativas" />
               </label>
               <button className="auth-submit" disabled={busy || !selectedInstitution} onClick={() => void submitLogin(selectedInstitution)}>Continuar <ArrowRight size={17} /></button>
               <button className="auth-back" onClick={() => { setStep('credentials'); setError('') }}>Volver</button>

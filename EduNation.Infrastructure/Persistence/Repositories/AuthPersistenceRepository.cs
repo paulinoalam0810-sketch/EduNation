@@ -10,15 +10,39 @@ public sealed class AuthPersistenceRepository : IAuthPersistenceRepository
 
     public AuthPersistenceRepository(ApplicationDbContext db) => _db = db;
 
-    public Task<bool> HasActiveInstitutionAdministratorMembershipAsync(
-        string userId, CancellationToken cancellationToken)
-        => _db.UserInstitutions.IgnoreQueryFilters().AnyAsync(item =>
-            item.UserId == userId
-            && item.Status == MembershipStatus.Active
-            && (item.Role.ToUpper() == "OWNER"
-                || item.Role.ToUpper() == "ADMIN"
-                || item.Role.ToUpper() == "COORDINATOR"),
+    public async Task<bool> HasSensitiveInstitutionPermissionsAsync(
+        string userId, Guid institutionId, CancellationToken cancellationToken)
+    {
+        var hasAssignedSensitivePermission = await (
+            from membership in _db.UserInstitutions
+            join assignment in _db.UserInstitutionRoles
+                on new { membership.UserId, membership.InstitutionId }
+                equals new { assignment.UserId, assignment.InstitutionId }
+            join role in _db.InstitutionRoles
+                on new { assignment.InstitutionId, assignment.InstitutionRoleId }
+                equals new { role.InstitutionId, InstitutionRoleId = role.Id }
+            join permission in _db.InstitutionRolePermissions
+                on new { assignment.InstitutionId, assignment.InstitutionRoleId }
+                equals new { permission.InstitutionId, permission.InstitutionRoleId }
+            where membership.UserId == userId
+                && membership.InstitutionId == institutionId
+                && membership.Status == MembershipStatus.Active
+                && role.IsActive
+                && permission.PermissionCode != "courses.read"
+            select permission.PermissionCode).AnyAsync(cancellationToken);
+
+        if (hasAssignedSensitivePermission) return true;
+
+        // Compatibility for legacy memberships that predate UserInstitutionRoles.
+        return await _db.UserInstitutions.AnyAsync(membership =>
+            membership.UserId == userId
+            && membership.InstitutionId == institutionId
+            && membership.Status == MembershipStatus.Active
+            && !_db.UserInstitutionRoles.Any(assignment =>
+                assignment.UserId == userId && assignment.InstitutionId == institutionId)
+            && (membership.Role == "Owner" || membership.Role == "Admin" || membership.Role == "Coordinator"),
             cancellationToken);
+    }
 
     public Task<bool> IsInstitutionActiveAsync(Guid institutionId, CancellationToken cancellationToken)
         => _db.Institutions.IgnoreQueryFilters().AnyAsync(

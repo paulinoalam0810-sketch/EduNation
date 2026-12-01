@@ -6,8 +6,7 @@ test('permite iniciar sesión con la cuenta real de docente', async ({ page }) =
   const email = process.env.E2E_TEACHER_EMAIL
   const password = process.env.E2E_TEACHER_PASSWORD
 
-  expect(email, 'Define E2E_TEACHER_EMAIL').toBeTruthy()
-  expect(password, 'Define E2E_TEACHER_PASSWORD').toBeTruthy()
+  test.skip(!email || !password, 'Configura E2E_TEACHER_EMAIL y E2E_TEACHER_PASSWORD para ejecutar esta prueba de cuenta real')
 
   page.on('response', async response => {
     if (response.url().includes('/auth/login') || response.url().includes('/auth/switch-institution')) {

@@ -14,7 +14,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     launchOptions: {
       executablePath: 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',
-      headless: false,
+      headless: process.env.PLAYWRIGHT_HEADLESS === 'true',
       args: ['--no-first-run'],
     },
   },

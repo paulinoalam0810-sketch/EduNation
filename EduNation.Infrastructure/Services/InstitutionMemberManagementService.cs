@@ -44,7 +44,7 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
     }
 
     public async Task<MemberManagementStatus> ReplaceRolesAsync(
-        Guid institutionId, string userId, IReadOnlyCollection<Guid> roleIds,
+        Guid institutionId, string actingUserId, string userId, IReadOnlyCollection<Guid> roleIds,
         bool isSuperAdmin, CancellationToken cancellationToken)
     {
         if (roleIds is null || roleIds.Count == 0)
@@ -76,9 +76,28 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
                 && role.NormalizedName == "OWNER"
             select role.Id).AnyAsync(cancellationToken);
         var willBeOwner = roles.Any(role => role.NormalizedName == "OWNER");
+        var willBeAdmin = roles.Any(role => role.NormalizedName == "ADMIN");
+        if ((willBeOwner || willBeAdmin)
+            && !string.Equals(membership.AccountType, "Staff", StringComparison.OrdinalIgnoreCase))
+            return MemberManagementStatus.RestrictedAccountType;
+
+        var actingUserIsOwner = await (
+            from assignment in _db.UserInstitutionRoles
+            join role in _db.InstitutionRoles on assignment.InstitutionRoleId equals role.Id
+            where assignment.UserId == actingUserId
+                && assignment.InstitutionId == institutionId
+                && role.InstitutionId == institutionId
+                && role.NormalizedName == "OWNER"
+                && role.IsActive
+            select role.Id).AnyAsync(cancellationToken);
 
         if (willBeOwner && !currentlyOwner && !isSuperAdmin)
             return MemberManagementStatus.OwnerAssignmentRequiresSuperAdmin;
+
+        // A generic members.manage permission must never be sufficient to promote a user to Admin.
+        // Only an existing Owner or a globally authorized SuperAdmin can grant that role.
+        if (willBeAdmin && !actingUserIsOwner && !isSuperAdmin)
+            return MemberManagementStatus.AdminAssignmentRequiresOwner;
 
         if (currentlyOwner && !willBeOwner && await CountActiveOwnersAsync(institutionId, cancellationToken) <= 1)
             return MemberManagementStatus.LastOwner;
@@ -127,6 +146,8 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
             item => item.InstitutionId == institutionId && item.UserId == targetUserId,
             cancellationToken);
         if (targetMembership?.Status != MembershipStatus.Active)
+            return MemberManagementStatus.InvalidOwnershipTransfer;
+        if (!string.Equals(targetMembership.AccountType, "Staff", StringComparison.OrdinalIgnoreCase))
             return MemberManagementStatus.InvalidOwnershipTransfer;
 
         var targetOwnerAssignment = await _db.UserInstitutionRoles.AnyAsync(

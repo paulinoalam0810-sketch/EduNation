@@ -50,7 +50,7 @@ The current PC backup tasks are development safeguards. They depend on an intera
 ## 5. Application security
 
 - [ ] Review the production configuration against production-configuration.md.
-- [ ] Verify MFA enforcement for institutional administrators and SuperAdmin.
+- [ ] Verify MFA enforcement for SuperAdmin and every institutional membership with sensitive permissions, including custom roles.
 - [ ] Verify short-lived access tokens, refresh-token rotation, revocation and cookie security.
 - [ ] Verify role permissions against the active institution membership and approved guardian/teacher relationships.
 - [ ] Re-run dependency audits, SQL Server integration tests and the full frontend test/lint/build pipeline.
