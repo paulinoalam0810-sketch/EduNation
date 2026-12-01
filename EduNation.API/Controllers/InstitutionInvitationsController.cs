@@ -16,15 +16,17 @@ public sealed class InstitutionInvitationsController : ControllerBase
     private readonly IInstitutionInvitationManagementService _invitations;
     private readonly ITenantContext _tenantContext;
     private readonly IConfiguration _configuration;
+    private readonly IWebHostEnvironment _environment;
 
     public InstitutionInvitationsController(
         IInstitutionInvitationManagementService invitations,
         ITenantContext tenantContext,
-        IConfiguration configuration)
+        IConfiguration configuration, IWebHostEnvironment environment)
     {
         _invitations = invitations;
         _tenantContext = tenantContext;
         _configuration = configuration;
+        _environment = environment;
     }
 
     [HttpGet]
@@ -53,6 +55,8 @@ public sealed class InstitutionInvitationsController : ControllerBase
         Guid institutionId, CreateInvitationRequest request,
         CancellationToken cancellationToken, bool ownerOnly = false)
     {
+        if (!_environment.IsDevelopment() && !_environment.IsEnvironment("Testing"))
+            return StatusCode(StatusCodes.Status410Gone, new { error = "Account invitations are disabled in this deployment." });
         if (_tenantContext.InstitutionId != institutionId) return Forbid();
         var inviterId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(inviterId)) return Unauthorized();
@@ -96,6 +100,8 @@ public sealed class InstitutionInvitationsController : ControllerBase
         [FromQuery] Guid institutionId, [FromBody] AcceptInvitationRequest request,
         CancellationToken cancellationToken)
     {
+        if (!_environment.IsDevelopment() && !_environment.IsEnvironment("Testing"))
+            return StatusCode(StatusCodes.Status410Gone, new { error = "Invitation acceptance is disabled in this deployment." });
         var result = await _invitations.AcceptAsync(
             institutionId, request?.Token, request?.Password, cancellationToken);
         return result.Status switch

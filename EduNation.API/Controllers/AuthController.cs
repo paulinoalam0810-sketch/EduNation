@@ -63,7 +63,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest();
 
         var user = await _userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !await HasValidPasswordWithLockoutAsync(user, request.Password))
+        if (user is null || !IsAllowedLoginAccount(user) || !await HasValidPasswordWithLockoutAsync(user, request.Password))
             return Unauthorized();
 
         var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
@@ -95,7 +95,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest();
 
         var user = await _userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !await HasValidPasswordWithLockoutAsync(user, request.Password))
+        if (user is null || !IsAllowedLoginAccount(user) || !await HasValidPasswordWithLockoutAsync(user, request.Password))
             return Unauthorized();
         if (user.TwoFactorEnabled)
             return Conflict(new { error = "MFA is already enabled. Use the recovery-code management endpoint." });
@@ -253,7 +253,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest();
 
         var user = await _userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !user.EmailConfirmed) return Unauthorized();
+        if (user is null || !user.EmailConfirmed || !IsAllowedLoginAccount(user)) return Unauthorized();
 
         if (!await HasValidPasswordWithLockoutAsync(user, request.Password)) return Unauthorized();
 
@@ -313,6 +313,15 @@ public sealed class AuthController : ControllerBase
         return Unauthorized();
     }
 
+    private bool IsAllowedLoginAccount(IdentityUser user)
+    {
+        var allowedEmails = _configuration.GetSection("Security:AllowedLoginEmails").Get<string[]>() ?? [];
+        if (allowedEmails.Length == 0)
+            return _environment.IsDevelopment() || _environment.IsEnvironment("Testing");
+
+        return !string.IsNullOrWhiteSpace(user.Email)
+            && allowedEmails.Contains(user.Email, StringComparer.OrdinalIgnoreCase);
+    }
     private async Task<IActionResult?> ValidateLoginMfaAsync(
         IdentityUser user, LoginRequest request)
     {
@@ -353,7 +362,7 @@ public sealed class AuthController : ControllerBase
         if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
 
         var user = await _userManager.FindByIdAsync(userId);
-        if (user is null || !user.EmailConfirmed) return Unauthorized();
+        if (user is null || !user.EmailConfirmed || !IsAllowedLoginAccount(user)) return Unauthorized();
 
         var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
         var memberships = await GetActiveMemberships(user.Id, cancellationToken);

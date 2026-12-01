@@ -7,28 +7,37 @@ $project = Join-Path $repoRoot 'tools\EduNation.PublicDemoSeeder\EduNation.Publi
 
 function Convert-SecureStringToPlainText([Security.SecureString]$Value) {
     $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
-    try {
-        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
-    }
-    finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-    }
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
 }
 
+$accountEmails = [ordered]@{
+    superadmin = 'superadmin@access.edunation.test'
+    owner = 'owner@access.edunation.test'
+    admin = 'admin@access.edunation.test'
+    coordinator = 'coordinator@access.edunation.test'
+    teacher = 'teacher@access.edunation.test'
+    student = 'student@access.edunation.test'
+    guardian = 'guardian@access.edunation.test'
+}
 $connectionSecure = Read-Host 'MonsterASP remote connection string for the MAIN database user' -AsSecureString
-$viewerPasswordSecure = $null
-$adminPasswordSecure = $null
+$accountPasswordSecure = @{}
 if ($Apply) {
-    $viewerPasswordSecure = Read-Host 'Password to share with public demo visitors' -AsSecureString
-    $adminPasswordSecure = Read-Host 'PRIVATE password for Owner, Coordinator and SuperAdmin accounts (do not share)' -AsSecureString
+    Write-Host 'Enter a different strong password for each account. Password input is hidden.'
+    foreach ($key in $accountEmails.Keys) {
+        $accountPasswordSecure[$key] = Read-Host "Password for $($accountEmails[$key])" -AsSecureString
+    }
 }
 
 try {
     $env:ASPNETCORE_ENVIRONMENT = 'DemoSeed'
     $env:EDUNATION_DEMO_SEED_CONNECTION = Convert-SecureStringToPlainText $connectionSecure
     if ($Apply) {
-        $env:EDUNATION_DEMO_VIEWER_PASSWORD = Convert-SecureStringToPlainText $viewerPasswordSecure
-        $env:EDUNATION_DEMO_ADMIN_PASSWORD = Convert-SecureStringToPlainText $adminPasswordSecure
+        $passwordMap = @{}
+        foreach ($key in $accountEmails.Keys) {
+            $passwordMap[$key] = Convert-SecureStringToPlainText $accountPasswordSecure[$key]
+        }
+        $env:EDUNATION_DEMO_ACCOUNT_PASSWORDS_JSON = $passwordMap | ConvertTo-Json -Compress
     }
 
     $arguments = @()
@@ -37,18 +46,16 @@ try {
     Push-Location $repoRoot
     try {
         dotnet run --configuration Release --project $project -- @arguments
-        if ($LASTEXITCODE -ne 0) { throw 'Public demo seeding failed.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Official account provisioning failed.' }
     }
-    finally {
-        Pop-Location
-    }
+    finally { Pop-Location }
 }
 finally {
     Remove-Item Env:ASPNETCORE_ENVIRONMENT -ErrorAction SilentlyContinue
     Remove-Item Env:EDUNATION_DEMO_SEED_CONNECTION -ErrorAction SilentlyContinue
-    Remove-Item Env:EDUNATION_DEMO_VIEWER_PASSWORD -ErrorAction SilentlyContinue
-    Remove-Item Env:EDUNATION_DEMO_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:EDUNATION_DEMO_ACCOUNT_PASSWORDS_JSON -ErrorAction SilentlyContinue
     $connectionSecure.Dispose()
-    if ($null -ne $viewerPasswordSecure) { $viewerPasswordSecure.Dispose() }
-    if ($null -ne $adminPasswordSecure) { $adminPasswordSecure.Dispose() }
+    foreach ($securePassword in $accountPasswordSecure.Values) {
+        if ($null -ne $securePassword) { $securePassword.Dispose() }
+    }
 }

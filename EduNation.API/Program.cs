@@ -42,6 +42,14 @@ var builder = WebApplication.CreateBuilder(args);
 var isProduction = builder.Environment.IsProduction();
 var isTesting = builder.Environment.IsEnvironment("Testing");
 var isDemo = builder.Environment.IsEnvironment("Demo");
+var allowedLoginEmails = builder.Configuration.GetSection("Security:AllowedLoginEmails").Get<string[]>() ?? [];
+if ((isProduction || isDemo)
+    && (allowedLoginEmails.Length != 7
+        || allowedLoginEmails.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 7
+        || allowedLoginEmails.Any(string.IsNullOrWhiteSpace)))
+{
+    throw new InvalidOperationException("Production and Demo require exactly seven distinct Security:AllowedLoginEmails entries.");
+}
 
 var documentStorageProvider = builder.Configuration["Documents:StorageProvider"] ?? "Local";
 var malwareScanningProvider = builder.Configuration["Documents:MalwareScanning:Provider"]

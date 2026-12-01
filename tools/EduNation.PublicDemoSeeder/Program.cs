@@ -7,16 +7,17 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Text.Json;
 
-const string institutionACode = "TEST-EDU-A";
-const string institutionBCode = "TEST-EDU-B";
+const string institutionACode = "EDUNATION-DEMO";
+
 
 var apply = args.Contains("--apply", StringComparer.OrdinalIgnoreCase);
 if (args.Any(argument => argument is not "--apply" and not "--help"))
     throw new ArgumentException("Supported arguments: --help or --apply.");
 if (args.Contains("--help", StringComparer.OrdinalIgnoreCase))
 {
-    Console.WriteLine("EduNation public demo data seeder. Default: dry run. Use --apply only against a fresh MonsterASP demo database. Requires ASPNETCORE_ENVIRONMENT=DemoSeed, EDUNATION_DEMO_SEED_CONNECTION and separate EDUNATION_DEMO_VIEWER_PASSWORD / EDUNATION_DEMO_ADMIN_PASSWORD values when applying.");
+    Console.WriteLine("EduNation official access account seeder. Default: dry run. Use --apply only against a fresh MonsterASP demo database. Requires ASPNETCORE_ENVIRONMENT=DemoSeed, EDUNATION_DEMO_SEED_CONNECTION and EDUNATION_DEMO_ACCOUNT_PASSWORDS_JSON with seven distinct strong passwords when applying.");
     return;
 }
 
@@ -42,39 +43,41 @@ if (sql.IntegratedSecurity
 // The running website must use the separate least-privilege application login.
 var catalogConnectionString = connectionString;
 
-var institutionAId = Guid.Parse("d1000000-0000-4000-8000-000000000001");
-var institutionBId = Guid.Parse("d1000000-0000-4000-8000-000000000002");
+var institutionAId = Guid.Parse("d1000000-0000-4000-8000-000000000101");
+
 var accounts = new[]
 {
-    new TestAccount("owner", "owner@edunation.test", "Owner", "Ana", "Administradora"),
-    new TestAccount("coordinator", "coordinator@edunation.test", "Coordinator", "Carlos", "Coordinador"),
-    new TestAccount("teacher", "teacher@edunation.test", "Teacher", "Laura", "Docente"),
-    new TestAccount("student", "student@edunation.test", "Student", "Mateo", "Estudiante"),
-    new TestAccount("guardian", "guardian@edunation.test", "Guardian", "Sofia", "Tutora"),
-    new TestAccount("demostudent", "demo@edunation.test", "Student", "Demo", "Visitante"),
-    new TestAccount("superadmin", "superadmin@edunation.test", "SuperAdmin", "Super", "Administrador")
+    new TestAccount("superadmin", "superadmin@access.edunation.test", "SuperAdmin", "EduNation", "SuperAdmin"),
+    new TestAccount("owner", "owner@access.edunation.test", "Owner", "EduNation", "Owner"),
+    new TestAccount("admin", "admin@access.edunation.test", "Admin", "EduNation", "Admin"),
+    new TestAccount("coordinator", "coordinator@access.edunation.test", "Coordinator", "EduNation", "Coordinator"),
+    new TestAccount("teacher", "teacher@access.edunation.test", "Teacher", "EduNation", "Teacher"),
+    new TestAccount("student", "student@access.edunation.test", "Student", "EduNation", "Student"),
+    new TestAccount("guardian", "guardian@access.edunation.test", "Guardian", "EduNation", "Guardian")
 };
 
-Console.WriteLine("EduNation public demo data setup");
+Console.WriteLine("EduNation official access account setup");
 Console.WriteLine($"Target: {sql.DataSource} / {sql.InitialCatalog}");
 Console.WriteLine("No migrations, email delivery, or existing-record updates are performed.");
-Console.WriteLine("Institutions to add: 2 demo institutions (the existing Default Institution is preserved).");
+Console.WriteLine("Institutions to add: 1 Demo Academy institution (the existing Default Institution is preserved).");
 Console.WriteLine("Accounts to add: 7; synthetic emails use the reserved .test domain.");
-Console.WriteLine("Public visitor account: demo@edunation.test (synthetic Student profile).");
-Console.WriteLine("Academic sample: student, teacher, guardian link, subject, course, period, section, enrollment, attendance, evaluation and grade.");
+Console.WriteLine("");
+Console.WriteLine("Profiles only: teacher, student and guardian. No sample courses, enrollments, attendance, grades or visitor account.");
 if (!apply)
 {
     Console.WriteLine("DRY RUN ONLY. No database changes were made. Re-run with --apply to create this data.");
     return;
 }
 
-var visitorPassword = Environment.GetEnvironmentVariable("EDUNATION_DEMO_VIEWER_PASSWORD");
-var adminPassword = Environment.GetEnvironmentVariable("EDUNATION_DEMO_ADMIN_PASSWORD");
-if (!IsStrongPassword(visitorPassword) || !IsStrongPassword(adminPassword)
-    || string.Equals(visitorPassword, adminPassword, StringComparison.Ordinal))
+var accountPasswordsJson = Environment.GetEnvironmentVariable("EDUNATION_DEMO_ACCOUNT_PASSWORDS_JSON")
+    ?? throw new InvalidOperationException("EDUNATION_DEMO_ACCOUNT_PASSWORDS_JSON is required when applying.");
+var accountPasswords = JsonSerializer.Deserialize<Dictionary<string, string>>(accountPasswordsJson)
+    ?? throw new InvalidOperationException("The official account password map is invalid.");
+if (accountPasswords.Count != accounts.Length
+    || accounts.Any(account => !accountPasswords.TryGetValue(account.Key, out var password) || !IsStrongPassword(password))
+    || accounts.Select(account => accountPasswords[account.Key]).Distinct(StringComparer.Ordinal).Count() != accounts.Length)
 {
-    throw new InvalidOperationException(
-        "Set two different passwords in EDUNATION_DEMO_VIEWER_PASSWORD and EDUNATION_DEMO_ADMIN_PASSWORD. Each must be at least 12 characters and contain uppercase, lowercase, a digit and a symbol.");
+    throw new InvalidOperationException("Provide seven distinct strong passwords, one for each official account.");
 }
 
 var userIds = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -98,21 +101,17 @@ await using (var globalScope = globalProvider.CreateAsyncScope())
         throw new InvalidOperationException("The institution authorization schema is incomplete. No test data was created.");
 
     var existingInstitutions = await db.Institutions.IgnoreQueryFilters()
-        .Where(item => item.Code == institutionACode || item.Code == institutionBCode)
+        .Where(item => item.Code == institutionACode)
         .Select(item => new { item.Id, item.Code }).ToListAsync();
-    if (existingInstitutions.Count != 0
-        && (existingInstitutions.Count != 2
-            || !existingInstitutions.Any(item => item.Id == institutionAId && item.Code == institutionACode)
-            || !existingInstitutions.Any(item => item.Id == institutionBId && item.Code == institutionBCode)))
-        throw new InvalidOperationException("A partial or conflicting demo institution setup exists. No additional records were written.");
+    if (existingInstitutions.Count != 0)
+        throw new InvalidOperationException("The official Demo Academy institution already exists. Use a fresh hosted database; no records were changed.");
     if (await db.EmailOutboxMessages.AnyAsync())
         throw new InvalidOperationException("The email outbox is not empty. Refusing to seed while email messages are pending.");
 
     if (existingInstitutions.Count == 0)
     {
-        db.Institutions.AddRange(
-            new Institution(institutionAId, "EduNation Demo Academy", institutionACode),
-            new Institution(institutionBId, "EduNation Demo Institute B", institutionBCode));
+        db.Institutions.Add(
+            new Institution(institutionAId, "EduNation Demo Academy", institutionACode));
         await db.SaveChangesAsync();
     }
 
@@ -121,12 +120,7 @@ await using (var globalScope = globalProvider.CreateAsyncScope())
     {
         var existingUser = await userManager.FindByEmailAsync(account.Email);
         if (existingUser is not null)
-        {
-            if (!existingUser.EmailConfirmed)
-                throw new InvalidOperationException($"Existing test account {account.Email} is not confirmed. Refusing to modify it.");
-            userIds.Add(account.Key, existingUser.Id);
-            continue;
-        }
+            throw new InvalidOperationException($"The official account {account.Email} already exists. Use a fresh hosted database; no password or existing account will be changed.");
 
         var user = new IdentityUser
         {
@@ -135,9 +129,8 @@ await using (var globalScope = globalProvider.CreateAsyncScope())
             EmailConfirmed = true,
             LockoutEnabled = true
         };
-        var accountPassword = account.Key is "owner" or "coordinator" or "superadmin"
-            ? adminPassword!
-            : visitorPassword!;
+        var accountPassword = accountPasswords[account.Key];
+
         var result = await userManager.CreateAsync(user, accountPassword);
         if (!result.Succeeded)
             throw new InvalidOperationException($"Could not create {account.Email}: {string.Join(", ", result.Errors.Select(error => error.Code))}");
@@ -150,13 +143,6 @@ await using (var catalogProvider = CreateProvider(catalogConnectionString, null)
 await using (var catalogScope = catalogProvider.CreateAsyncScope())
 {
     var catalogDb = catalogScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    if (!await catalogDb.SubjectCatalogItems.IgnoreQueryFilters().AnyAsync(item => item.Code == "TEST-MATH"))
-    {
-        catalogDb.SubjectCatalogItems.Add(new SubjectCatalogItem(
-            "TEST-MATH", "Matemáticas (prueba)", "Elemento de catálogo exclusivo del entorno de pruebas."));
-        await catalogDb.SaveChangesAsync();
-    }
-
     var roleManager = catalogScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     if (await roleManager.FindByNameAsync("SuperAdmin") is null)
     {
@@ -177,15 +163,14 @@ await using (var catalogScope = catalogProvider.CreateAsyncScope())
 }
 
 await SeedInstitutionAsync(connectionString, institutionAId, accounts, userIds);
-await SeedInstitutionAsync(connectionString, institutionBId, accounts, userIds, ownerOnly: true);
-Console.WriteLine("PUBLIC DEMO DATA CREATED SUCCESSFULLY.");
-Console.WriteLine("Visitor accounts use the separate public-demo password; Owner, Coordinator and SuperAdmin use the private admin password. No passwords are printed.");
+Console.WriteLine("SEVEN OFFICIAL ACCESS ACCOUNTS CREATED SUCCESSFULLY.");
+Console.WriteLine("Each role account has its own distinct password. No passwords are printed.");
 foreach (var account in accounts)
     Console.WriteLine($"{account.Email} | {account.Role}");
 Console.WriteLine($"Institution A: {institutionAId} ({institutionACode})");
-Console.WriteLine($"Institution B: {institutionBId} ({institutionBCode})");
-Console.WriteLine("Owner is a member of both institutions. Coordinator, Teacher, Student, Guardian and the public demo student belong only to institution A.");
-Console.WriteLine("Owner, Coordinator and SuperAdmin require MFA setup at login, as enforced by the application.");
+
+Console.WriteLine("All six institutional roles belong to the single Demo Academy institution; SuperAdmin is global.");
+Console.WriteLine("Owner, Admin, Coordinator and SuperAdmin require MFA when their effective permissions demand it.");
 
 static ServiceProvider CreateProvider(string connectionString, Guid? institutionId)
 {
@@ -254,7 +239,7 @@ static async Task SeedInstitutionAsync(
     var roleIds = roles.ToDictionary(role => role.Name, role => role.Id, StringComparer.Ordinal);
     var membershipAccounts = ownerOnly
         ? accounts.Where(account => account.Key == "owner")
-        : accounts.Where(account => account.Key is "owner" or "coordinator" or "teacher" or "student" or "guardian" or "demostudent");
+        : accounts.Where(account => account.Key is "owner" or "admin" or "coordinator" or "teacher" or "student" or "guardian");
     foreach (var account in membershipAccounts)
     {
         db.UserInstitutions.Add(new UserInstitution(
@@ -268,55 +253,14 @@ static async Task SeedInstitutionAsync(
         return;
 
     var studentAccount = accounts.Single(account => account.Key == "student");
-    var demoStudentAccount = accounts.Single(account => account.Key == "demostudent");
     var teacherAccount = accounts.Single(account => account.Key == "teacher");
     var guardianAccount = accounts.Single(account => account.Key == "guardian");
     var student = new Student(studentAccount.FirstName, studentAccount.LastName, studentAccount.Email, new DateOnly(2010, 5, 12));
-    var demoStudent = new Student(demoStudentAccount.FirstName, demoStudentAccount.LastName, demoStudentAccount.Email, new DateOnly(2011, 9, 8));
     var teacher = new Teacher(teacherAccount.FirstName, teacherAccount.LastName, teacherAccount.Email);
     var guardian = new Guardian(guardianAccount.FirstName, guardianAccount.LastName, guardianAccount.Email);
-    db.Students.AddRange(student, demoStudent);
+    db.Students.Add(student);
     db.Teachers.Add(teacher);
     db.Guardians.Add(guardian);
-    await db.SaveChangesAsync();
-
-    var studentGuardian = new StudentGuardian(student.Id, guardian.Id, "Tutor", isPrimary: true);
-    studentGuardian.Approve();
-    db.StudentGuardians.Add(studentGuardian);
-    var catalogSubject = await db.SubjectCatalogItems.IgnoreQueryFilters()
-        .SingleAsync(item => item.Code == "TEST-MATH");
-    var institutionSubject = new InstitutionSubject(catalogSubject.Id, "Matemáticas");
-    db.InstitutionSubjects.Add(institutionSubject);
-    var period = new AcademicPeriod(
-        "Período de prueba 2026-2027", "TEST-2026-2027",
-        DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)),
-        DateOnly.FromDateTime(DateTime.UtcNow.AddDays(300)));
-    db.AcademicPeriods.Add(period);
-    var course = new Course("TEST-MATH-01", "Matemáticas I", "Curso de ejemplo para pruebas funcionales.", 4);
-    db.Courses.Add(course);
-    await db.SaveChangesAsync();
-
-    var section = new CourseSection(course.Id, period.Id, teacher.Id, "TEST-A", "Sección de prueba", 30);
-    section.AssignInstitutionSubject(institutionSubject.Id);
-    db.CourseSections.Add(section);
-    await db.SaveChangesAsync();
-
-    var enrollment = new Enrollment(student.Id, section.Id);
-    var demoEnrollment = new Enrollment(demoStudent.Id, section.Id);
-    db.Enrollments.AddRange(enrollment, demoEnrollment);
-    await db.SaveChangesAsync();
-    var today = DateOnly.FromDateTime(DateTime.UtcNow);
-    var session = new AttendanceSession(section.Id, today, new TimeOnly(8, 0), "Clase de demostración");
-    db.AttendanceSessions.Add(session);
-    db.Attendances.AddRange(
-        new Attendance(enrollment.Id, today, AttendanceStatus.Present, session.Id),
-        new Attendance(demoEnrollment.Id, today, AttendanceStatus.Present, session.Id));
-    var evaluation = new Evaluation(section.Id, "Evaluación inicial", "Registro de ejemplo.", 100m, 100m, today);
-    db.Evaluations.Add(evaluation);
-    await db.SaveChangesAsync();
-    db.Grades.AddRange(
-        new Grade(evaluation.Id, enrollment.Id, 95m, "Calificación de prueba."),
-        new Grade(evaluation.Id, demoEnrollment.Id, 98m, "Calificación de demostración."));
     await db.SaveChangesAsync();
 
     string GetUserId(TestAccount account) => userIds.TryGetValue(account.Key, out var userId)
