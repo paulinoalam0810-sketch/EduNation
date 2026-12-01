@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\EduNation.Application\EduNation.Application.csproj" />
     <ProjectReference Include="..\EduNation.Infrastructure\EduNation.Infrastructure.csproj" />
   </ItemGroup>

@@ -4,6 +4,10 @@ import { configDefaults, defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    outDir: '../EduNation.API/wwwroot',
+    emptyOutDir: true,
+  },
   server: {
     proxy: {
       '/api': {

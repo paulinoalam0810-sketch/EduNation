@@ -41,10 +41,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 var isProduction = builder.Environment.IsProduction();
 var isTesting = builder.Environment.IsEnvironment("Testing");
+var isDemo = builder.Environment.IsEnvironment("Demo");
 
 var documentStorageProvider = builder.Configuration["Documents:StorageProvider"] ?? "Local";
 var malwareScanningProvider = builder.Configuration["Documents:MalwareScanning:Provider"]
-    ?? (builder.Environment.IsDevelopment() || isTesting ? "Disabled" : string.Empty);
+    ?? (builder.Environment.IsDevelopment() || isTesting || isDemo ? "Disabled" : string.Empty);
 
 if (isProduction && !string.Equals(documentStorageProvider, "S3", StringComparison.OrdinalIgnoreCase))
     throw new InvalidOperationException("Production requires a private S3-compatible document storage provider.");
@@ -83,18 +84,18 @@ if (string.Equals(malwareScanningProvider, "ClamAV", StringComparison.OrdinalIgn
         throw new InvalidOperationException("ClamAV host is required when malware scanning is enabled.");
     builder.Services.AddSingleton<IDocumentMalwareScanner, ClamAvDocumentMalwareScanner>();
 }
-else if ((builder.Environment.IsDevelopment() || isTesting)
+else if ((builder.Environment.IsDevelopment() || isTesting || isDemo)
     && string.Equals(malwareScanningProvider, "Disabled", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddSingleton<IDocumentMalwareScanner, UnscannedDocumentMalwareScanner>();
 }
 else
 {
-    throw new InvalidOperationException("Malware scanning must use ClamAV outside Development and Testing.");
+    throw new InvalidOperationException("Malware scanning must use ClamAV outside Development, Testing and the restricted Demo environment.");
 }
 
 var configuredDataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
-if (isProduction && string.IsNullOrWhiteSpace(configuredDataProtectionKeysPath))
+if ((isProduction || isDemo) && string.IsNullOrWhiteSpace(configuredDataProtectionKeysPath))
 {
     throw new InvalidOperationException(
         "Production requires an explicit persistent DataProtection:KeysPath outside the application directory.");
@@ -110,7 +111,9 @@ var dataProtectionKeysPath = string.IsNullOrWhiteSpace(configuredDataProtectionK
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "EduNation",
         "DataProtection-Keys")
-    : configuredDataProtectionKeysPath;
+    : Path.IsPathRooted(configuredDataProtectionKeysPath)
+        ? configuredDataProtectionKeysPath
+        : Path.Combine(builder.Environment.ContentRootPath, configuredDataProtectionKeysPath);
 
 dataProtectionKeysPath = Path.GetFullPath(dataProtectionKeysPath);
 if (isProduction)
@@ -180,7 +183,7 @@ if (!string.IsNullOrWhiteSpace(dataProtectionCertificateThumbprint))
 
     dataProtectionBuilder.UnprotectKeysWithAnyCertificate(decryptionCertificates.ToArray());
 }
-else if (!builder.Environment.IsDevelopment() && !isTesting)
+else if (!builder.Environment.IsDevelopment() && !isTesting && !isDemo)
 {
     throw new InvalidOperationException(
         "Production requires DataProtection:CertificateThumbprint so the persistent key ring is encrypted at rest.");
@@ -195,11 +198,16 @@ if (string.IsNullOrWhiteSpace(databaseConnectionString))
 var databaseConnection = new SqlConnectionStringBuilder(databaseConnectionString);
 if (!isTesting
     && (databaseConnection.IntegratedSecurity
-        || !string.Equals(databaseConnection.UserID, "edunation_app", StringComparison.OrdinalIgnoreCase)
+        || string.IsNullOrWhiteSpace(databaseConnection.UserID)
         || string.IsNullOrWhiteSpace(databaseConnection.Password)))
 {
     throw new InvalidOperationException(
-        "EduNation must connect to SQL Server using the dedicated edunation_app principal and a secret-managed password.");
+        "EduNation must connect to SQL Server using a dedicated SQL principal and a secret-managed password.");
+}
+
+if (isProduction && !string.Equals(databaseConnection.UserID, "edunation_app", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("Production SQL Server access must use the dedicated edunation_app principal.");
 }
 
 if (isProduction && (!databaseConnection.Encrypt || databaseConnection.TrustServerCertificate))
@@ -208,7 +216,13 @@ if (isProduction && (!databaseConnection.Encrypt || databaseConnection.TrustServ
         "Production SQL Server connections must use Encrypt=True and TrustServerCertificate=False with a trusted server certificate.");
 }
 
-if (isProduction)
+if (isDemo && databaseConnection.Encrypt && databaseConnection.TrustServerCertificate)
+{
+    throw new InvalidOperationException(
+        "Demo SQL Server connections must validate the server certificate when TLS encryption is enabled.");
+}
+
+if (isProduction || isDemo)
 {
     var allowedHosts = builder.Configuration["AllowedHosts"];
     var publicBaseUrl = builder.Configuration["App:PublicBaseUrl"];
@@ -269,7 +283,7 @@ if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
 }
 var jwtIssuer = builder.Configuration["Jwt:Issuer"];
 var jwtAudience = builder.Configuration["Jwt:Audience"];
-if (isProduction && (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience)))
+if ((isProduction || isDemo) && (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience)))
 {
     throw new InvalidOperationException(
         "Production requires explicit Jwt:Issuer and Jwt:Audience values.");
@@ -540,7 +554,11 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()";
-    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+    var isApiRequest = context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+        || context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
+    context.Response.Headers["Content-Security-Policy"] = isApiRequest
+        ? "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        : "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'";
     context.Response.Headers["X-Permitted-Cross-Domain-Policies"] = "none";
     if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
         context.Response.Headers.CacheControl = "no-store";
@@ -564,12 +582,35 @@ app.Use(async (context, next) =>
 
 app.UseHttpsRedirection();
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<EduNation.API.Security.TenantAccessMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
+var spaIndexPath = Path.Combine(
+    app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"),
+    "index.html");
+if (File.Exists(spaIndexPath))
+{
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api")
+            || context.Request.Path.StartsWithSegments("/health")
+            || (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers.CacheControl = "no-cache";
+        await context.Response.SendFileAsync(spaIndexPath);
+    });
+}
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
     Predicate = _ => false

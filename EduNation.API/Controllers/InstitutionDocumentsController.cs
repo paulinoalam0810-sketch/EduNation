@@ -48,6 +48,10 @@ public sealed class InstitutionDocumentsController : ControllerBase
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> Upload([FromForm] UploadDocumentForm form, CancellationToken ct)
     {
+        if (HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().IsEnvironment("Demo"))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { error = "La carga de documentos está deshabilitada en la demostración pública." });
+
         if (form.File is null || form.File.Length == 0) return BadRequest(new { error = "Selecciona un archivo." });
         await using var stream = new MemoryStream();
         await form.File.CopyToAsync(stream, ct);
