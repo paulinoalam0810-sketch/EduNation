@@ -42,11 +42,20 @@ public sealed class SuperAdminAuditRepository : ISuperAdminAuditRepository
         }
         else
         {
-            items = await projected
+            items = await query
                 .OrderByDescending(item => item.CreatedAt)
                 .ThenByDescending(item => item.Id)
                 .Skip((int)Math.Min(((long)page - 1) * pageSize, int.MaxValue))
                 .Take(pageSize)
+                .Select(item => new SuperAdminAuditLogItem(
+                    item.Id,
+                    item.ActorUserId,
+                    item.InstitutionId,
+                    item.Action,
+                    item.Reason,
+                    item.TargetUserId,
+                    item.Metadata,
+                    item.CreatedAt))
                 .ToListAsync(cancellationToken);
         }
 
