@@ -6,6 +6,8 @@ import {
 
 const apiBase = '/api'
 
+let refreshPromise: Promise<boolean> | null = null
+
 type ApiErrorBody = { error?: string; title?: string; detail?: string }
 
 async function readError(response: Response) {
@@ -34,6 +36,8 @@ export async function apiRequest<T>(
   })
 
   if (response.status === 401 && allowRefresh && token && path !== '/auth/refresh') {
+    const latestToken = getAccessToken()
+    if (latestToken && latestToken !== token) return apiRequest<T>(path, init, false)
     const refreshed = await refreshAccessToken()
     if (refreshed) return apiRequest<T>(path, init, false)
   }
@@ -52,31 +56,39 @@ export async function apiDownload(path: string) {
     if (institutionId) headers.set('X-Institution-Id', institutionId)
     return fetch(`${apiBase}${path}`, { headers, credentials: 'include' })
   }
+  const tokenAtRequest = getAccessToken()
   let response = await makeRequest()
-  if (response.status === 401 && getAccessToken()) {
-    if (await refreshAccessToken()) response = await makeRequest()
+  if (response.status === 401 && tokenAtRequest) {
+    if (getAccessToken() && getAccessToken() !== tokenAtRequest) {
+      response = await makeRequest()
+    } else if (await refreshAccessToken()) {
+      response = await makeRequest()
+    }
   }
   if (!response.ok) throw new Error(await readError(response))
   return response.blob()
 }
 
-export async function refreshAccessToken() {
-  const institutionId = getActiveInstitutionId()
-  const response = await fetch(`${apiBase}/auth/refresh`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', 'X-EduNation-Client': 'web', ...(institutionId ? { 'X-Institution-Id': institutionId } : {}) },
-    body: JSON.stringify({ institutionId }),
-  })
+export function refreshAccessToken(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise
 
-  if (!response.ok) {
-    setAccessToken(null)
-    return false
-  }
-
-  const result = await response.json() as { token: string }
-  setAccessToken(result.token)
-  return true
+  refreshPromise = (async () => {
+    const institutionId = getActiveInstitutionId()
+    const response = await fetch(apiBase + '/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-EduNation-Client': 'web', ...(institutionId ? { 'X-Institution-Id': institutionId } : {}) },
+      body: JSON.stringify({ institutionId }),
+    })
+    if (!response.ok) {
+      setAccessToken(null)
+      return false
+    }
+    const result = await response.json() as { token: string }
+    setAccessToken(result.token)
+    return true
+  })().finally(() => { refreshPromise = null })
+  return refreshPromise
 }
 
 export type InstitutionOption = {

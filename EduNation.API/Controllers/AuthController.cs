@@ -18,7 +18,6 @@ namespace EduNation.API.Controllers;
 [ApiController]
 [Route("api/auth")]
 [Authorize]
-[EnableRateLimiting("auth")]
 public sealed class AuthController : ControllerBase
 {
     private readonly UserManager<IdentityUser> _userManager;
@@ -51,11 +50,13 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public IActionResult Register()
         => StatusCode(StatusCodes.Status410Gone, new { error = "Public registration is disabled. An invitation is required to create an EduNation account." });
 
     [HttpPost("mfa/setup")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public async Task<IActionResult> SetupMfa([FromBody] MfaSetupRequest request)
     {
@@ -87,6 +88,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("mfa/enable")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public async Task<IActionResult> EnableMfa([FromBody] MfaEnableRequest request)
     {
@@ -121,6 +123,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("mfa/recovery-codes")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> RegenerateMfaRecoveryCodes([FromBody] MfaRecoveryCodesRequest request)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.AuthenticatorCode)) return BadRequest();
@@ -143,6 +146,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("email/resend-confirmation")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public async Task<IActionResult> ResendEmailConfirmation(
         [FromBody] EmailRequest request, CancellationToken cancellationToken)
@@ -165,6 +169,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("email/confirm")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public async Task<IActionResult> ConfirmEmail(
         [FromBody] ConfirmEmailRequest request)
@@ -180,6 +185,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("password/forgot")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword(
         [FromBody] EmailRequest request, CancellationToken cancellationToken)
@@ -203,6 +209,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("password/reset")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword(
         [FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
@@ -225,6 +232,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("password/change")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ChangePassword(
         [FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
     {
@@ -246,6 +254,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("auth")]
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
@@ -349,6 +358,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("refresh")]
+    [EnableRateLimiting("auth-session")]
     [AllowAnonymous]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken cancellationToken)
     {
