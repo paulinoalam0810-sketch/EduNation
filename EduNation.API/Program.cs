@@ -614,6 +614,13 @@ var spaIndexPath = Path.Combine(
     "index.html");
 if (File.Exists(spaIndexPath))
 {
+    app.MapGet("/", async context =>
+    {
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers.CacheControl = "no-cache";
+        await context.Response.SendFileAsync(spaIndexPath);
+    }).AllowAnonymous();
+
     app.MapFallback("/api/{**path}", context =>
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
