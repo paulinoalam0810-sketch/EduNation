@@ -614,6 +614,12 @@ var spaIndexPath = Path.Combine(
     "index.html");
 if (File.Exists(spaIndexPath))
 {
+    app.MapFallback("/api/{**path}", context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    }).RequireAuthorization();
+
     app.MapFallback(async context =>
     {
         if (context.Request.Path.StartsWithSegments("/api")
@@ -627,7 +633,7 @@ if (File.Exists(spaIndexPath))
         context.Response.ContentType = "text/html; charset=utf-8";
         context.Response.Headers.CacheControl = "no-cache";
         await context.Response.SendFileAsync(spaIndexPath);
-    });
+    }).AllowAnonymous();
 }
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
