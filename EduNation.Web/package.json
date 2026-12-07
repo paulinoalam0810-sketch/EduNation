@@ -15,7 +15,7 @@
     "test:e2e:all": "npm run test:e2e && npm run test:e2e:admin"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.9",
+    "@hookform/resolvers": "^7.0.10",
     "@tanstack/react-query": "^5.108.4",
     "lucide-react": "^1.83.0",
     "react": "^19.3.1",
