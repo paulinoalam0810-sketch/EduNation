@@ -88,6 +88,12 @@ After deployment, verify:
 - Tenant isolation tests pass against the hosted database.
 - The site contains only fictitious people, emails and academic records.
 
-## 6. Current deployment boundary
+## 6. Current hosted demonstration status
 
-Creating the hosting account, website, database and database credentials requires the owner's interaction with the provider. No public URL exists until those resources are created and the first deployment succeeds. Never share the provider password, database password, JWT key or publish profile in chat. Once the account and empty website/database exist, keep the publish profile on the development PC and provide only the non-secret website hostname and resource metadata needed to continue.
+The public EduNation demonstration is hosted at https://edunation.runasp.net. The Task 3 deployment audit records the 14 December 2026 release, 51 applied EF Core migrations, role provisioning, enabled tenant RLS policy, public HTTP smoke checks and the limitations of authenticated acceptance.
+
+**Hosting restriction:** this guide describes MonsterASP's Free plan. The provider's Free plan is intended for development, testing, learning and evaluation; it is not approved for production workloads or processing real student personal data. Keep this deployment limited to synthetic data. Do not use it for a school's day-to-day operations or upload real student documents. Confirm the current plan and provider terms in the control panel before relying on any capability.
+
+The application code's `Demo` environment is the intended configuration for this guide. The actual environment variable configured in the hosting control panel must be verified there; repository documentation alone cannot prove the live setting. Do not assume the hosted site is running `Production` merely because its database was previously called the production database in operational notes.
+
+The Task 3 audit does not certify a commercial go-live: the six real demo accounts were not authenticated during that run, a full isolated database restore was not performed, and the remaining security, privacy, monitoring and recovery gates are tracked in [production-readiness-checklist.md](production-readiness-checklist.md).
