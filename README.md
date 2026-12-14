@@ -2,6 +2,14 @@
 
 EduNation es una plataforma de gestión educativa multiinstitución. El backend está construido con ASP.NET Core y aplica aislamiento de datos por institución, identidad global, membresías, roles y permisos institucionales.
 
+## Documentación
+
+- [Índice de documentación](docs/README.md): arquitectura, configuración, operación, auditorías y estado del proyecto.
+- [Auditoría de la Tarea 2](docs/audits/EduNation-task2-implementation-2026-12-14.md).
+- [Auditoría de despliegue de la Tarea 3](docs/audits/EduNation-task3-deployment-2026-12-14.md).
+- [Configuración de producción](docs/deployment/production-configuration.md).
+- [Lista de preparación para producción](docs/deployment/production-readiness-checklist.md).
+
 ## Funcionalidades implementadas
 
 - API para gestionar estudiantes, profesores, cursos, secciones, períodos académicos, matrículas, horarios semanales, asistencia y calificaciones.
@@ -241,33 +249,14 @@ Apply the AddEmailOutbox migration using the dedicated migration principal/conne
 
 El panel institucional obtiene sus indicadores del período académico activo mediante los reportes de matrícula, rendimiento y asistencia. No utiliza cifras de demostración; cuando no existe un período activo, solicita configurarlo antes de mostrar estadísticas.
 
-## Institutional finance
+## Mensajería institucional
 
-The institutional finance module is tenant-scoped and keeps historical currency values immutable.
+La plataforma incluye conversaciones internas por institución, con participantes activos, bandeja de entrada, envío y marcado de lectura. Los permisos `messages.read` y `messages.send` se asignan a Owner, Admin, Coordinator y Teacher; Student y Guardian no tienen acceso a este módulo. Las reglas de comunicación y límites se describen en la [auditoría de la Tarea 2](docs/audits/EduNation-task2-implementation-2026-12-14.md).
 
-- Configure one principal ISO 4217 currency per institution.
-- Fee concepts retain their own currency; update or recreate concepts after changing the institution currency.
-- Student charges snapshot the currency used when they are created and support partial payments.
-- Discounts, scholarships and exemptions are stored as approved, immutable adjustments with a reason and approver.
-- Payments are recorded as completed receipts and allocated to one or more charges in the same currency.
-- Receipts, allocations and approved adjustments cannot be edited or deleted. There are intentionally no payment cancellation or refund endpoints.
-- Supported payment methods are cash and in-person bank deposit. Cheques and electronic payments are not supported.
-- Student and approved guardian self-service portals can read the corresponding financial statement; they cannot create charges or record payments.
+## Finanzas
 
-### Finance API
+**Estado de esta entrega: Próximamente / deshabilitado en producción.** El módulo financiero no forma parte del alcance habilitado actualmente. Las rutas `/api/finance` y `/api/my-finance` permanecen deshabilitadas y responden HTTP 404 en producción. No habilitar `Features:FinanceEnabled` sin una decisión explícita y una validación específica. Los requisitos de negocio financieros documentados en etapas anteriores no deben interpretarse como funcionalidades disponibles en esta versión.
 
-| Method | Endpoint | Permission |
-|---|---|---|
-| GET | `/api/finance/settings` | `finance.read` |
-| PUT | `/api/finance/settings` | `finance.settings.manage` |
-| GET | `/api/finance/fee-concepts` | `finance.read` |
-| POST | `/api/finance/fee-concepts` | `finance.charges.manage` |
-| PUT / DELETE | `/api/finance/fee-concepts/{feeConceptId}` | `finance.charges.manage` |
-| POST | `/api/finance/charges` | `finance.charges.manage` |
-| GET | `/api/finance/students/{studentId}/charges` | `finance.read` |
-| POST | `/api/finance/charges/{chargeId}/adjustments` | `finance.adjustments.approve` |
-| POST | `/api/finance/payments` | `finance.payments.record` |
-| GET | `/api/finance/payments/{paymentId}/receipt` | `finance.read` |
-| GET | `/api/finance/students/{studentId}/statement` | `finance.read` |
-| GET | `/api/my-finance/student/statement` | Student's own account |
-| GET | `/api/my-finance/guardian/students/{studentId}/statement` | Approved guardian link |
+## Estado de despliegue y verificación
+
+La versión publicada en `https://edunation.runasp.net` se desplegó en MonsterASP el 14-12-2026. La auditoría de la Tarea 3 registra 51 migraciones aplicadas, el estado de RLS, la provisión de roles, las pruebas HTTP y los límites de la validación autenticada. La comprobación de disponibilidad pública no equivale a una aceptación autenticada completa de todas las cuentas y roles.
