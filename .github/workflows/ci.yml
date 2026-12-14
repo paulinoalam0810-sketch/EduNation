@@ -41,7 +41,7 @@ jobs:
 
       - name: Install Entity Framework CLI
         run: |
-          dotnet tool install --global dotnet-ef --version 10.0.14
+          dotnet tool install --global dotnet-ef --version 10.0.16
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Generate disposable SQL Server credentials
