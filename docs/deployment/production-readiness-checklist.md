@@ -32,7 +32,7 @@ This checklist tracks the remaining production-readiness work. The current Monst
 - [x] Review and apply the release migrations recorded in the Task 3 audit; continue reviewing every future migration before release.
 - [x] Apply the audited migrations through a controlled deployment step; never run schema migrations automatically during API startup.
 - [ ] Run the least-privilege SQL principal configuration and verification.
-- [x] Confirm production `Security.TenantIsolationPolicy` is enabled (195 predicates) and inspect tenant isolation configuration. (A complete authenticated cross-tenant acceptance test remains pending).
+- [x] Confirm the hosted database `Security.TenantIsolationPolicy` is enabled (195 predicates) and inspect tenant isolation configuration. (A complete authenticated cross-tenant acceptance test remains pending).
 - [ ] Run the complete backend test suite against a disposable SQL Server before release.
 - [ ] Prepare and test a rollback/forward-fix procedure for application and schema changes.
 
@@ -78,10 +78,10 @@ The current PC backup tasks are development safeguards. They depend on an intera
 
 EduNation's public demonstration is hosted at https://edunation.runasp.net. The MonsterASP Free plan described in `monsterasp-demo.md` is limited to demonstration/evaluation and must not process real student personal data or support day-to-day school operations. The status below supersedes the earlier snapshot dated 2026-12-03:
 
-- On 2026-12-14, production database migration history and schema were inspected. The deployment has 51 EF Core migrations applied, ending with `20261214190000_ProvisionRolesForExistingInstitutionMemberships`.
-- The production `Security.TenantIsolationPolicy` was confirmed enabled with 195 predicates. This structural verification does not replace exhaustive authenticated cross-tenant acceptance tests.
-- A pre-Task-3 production backup was downloaded. SQL Server `RESTORE VERIFYONLY` reported that the backup set is valid; a full restore into an isolated database has not yet been demonstrated.
+- On 2026-12-14, the hosted database migration history and schema were inspected. The deployment has 51 EF Core migrations applied, ending with `20261214190000_ProvisionRolesForExistingInstitutionMemberships`.
+- The hosted database `Security.TenantIsolationPolicy` was confirmed enabled with 195 predicates. This structural verification does not replace exhaustive authenticated cross-tenant acceptance tests.
+- A pre-Task-3 backup of the hosted database was downloaded. SQL Server `RESTORE VERIFYONLY` reported that the backup set is valid; a full restore into an isolated database has not yet been demonstrated.
 - The application package was deployed to the hosted MonsterASP site. The homepage and login page returned HTTP 200; Newman smoke checks confirmed unauthenticated `/api/messages` returns 401 and the finance routes return 404.
-- The role/permission assignments were inspected in production, but the six real demo accounts were not authenticated during this run. Complete live acceptance for Owner, Admin, Coordinator, Teacher, Student and Guardian remains pending.
+- The role/permission assignments were inspected in the hosted database, but the six real demo accounts were not authenticated during this run. Complete live acceptance for Owner, Admin, Coordinator, Teacher, Student and Guardian remains pending.
 
 The unchecked items above remain outstanding unless explicitly marked complete. In particular, separate staging, full restore and Data Protection recovery drills, authenticated role-by-role acceptance, operational monitoring, privacy/legal review and independent security testing are not certified by the deployment smoke tests.
