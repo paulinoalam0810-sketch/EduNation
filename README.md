@@ -21,7 +21,7 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 - Catálogo de permisos y autorización validada en el backend.
 - Invitaciones de un solo uso, con expiración, revocación y aceptación segura.
 - JWT de 15 minutos y refresh tokens de 7 días con rotación, revocación y detección de reutilización.
-- MFA obligatorio para Owner, Admin, Coordinator y SuperAdmin.
+- MFA obligatorio para SuperAdmin y para membresías institucionales con permisos efectivos sensibles (cualquier permiso más allá del catálogo limitado `courses.read`); la exigencia depende de los permisos efectivos, no únicamente del nombre del rol.
 - Acceso de SuperAdmin a una institución únicamente mediante autorización temporal, motivo obligatorio y auditoría.
 - Recuperación y cambio de contraseña, confirmación de correo y envío de correo mediante SMTP configurable.
 - Manejo centralizado de excepciones con `ProblemDetails`.
@@ -51,12 +51,12 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 - .NET 10 SDK.
 - SQL Server.
 - Git.
-- Herramienta `dotnet-ef` 10.0.14.
+- Herramienta `dotnet-ef` 10.0.16, alineada con Entity Framework Core 10.0.16.
 
 Instalación de la herramienta:
 
 ```powershell
-dotnet tool install --global dotnet-ef --version 10.0.14
+dotnet tool install --global dotnet-ef --version 10.0.16
 ```
 
 ## Instalación y ejecución
@@ -259,4 +259,4 @@ La plataforma incluye conversaciones internas por institución, con participante
 
 ## Estado de despliegue y verificación
 
-La versión publicada en `https://edunation.runasp.net` se desplegó en MonsterASP el 14-12-2026. La auditoría de la Tarea 3 registra 51 migraciones aplicadas, el estado de RLS, la provisión de roles, las pruebas HTTP y los límites de la validación autenticada. La comprobación de disponibilidad pública no equivale a una aceptación autenticada completa de todas las cuentas y roles.
+La versión alojada en `https://edunation.runasp.net` se desplegó en MonsterASP el 14-12-2026. La auditoría de la Tarea 3 registra 51 migraciones aplicadas, el estado de RLS, la provisión de roles, las pruebas HTTP y los límites de la validación autenticada. **Este despliegue no debe confundirse con una puesta en producción comercial:** la guía de MonsterASP describe el plan Free como entorno de demostración, limitado a datos sintéticos y no apto para procesar datos personales reales ni para operar una institución. La disponibilidad pública tampoco equivale a una aceptación autenticada completa de todas las cuentas y roles.
