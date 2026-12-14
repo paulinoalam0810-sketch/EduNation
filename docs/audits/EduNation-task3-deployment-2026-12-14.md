@@ -1,12 +1,12 @@
-# EduNation — Tarea 3: despliegue y verificación de producción
+# EduNation — Tarea 3: despliegue y verificación del entorno alojado
 
 Fecha: 2026-12-14
-Entorno: MonsterASP — `https://edunation.runasp.net`
+Entorno: MonsterASP — `https://edunation.runasp.net` (sitio público alojado; ver límite del plan en `docs/deployment/monsterasp-demo.md`)
 Base de datos: `db84142`
 
 ## Resultado
 
-**Tarea 3 completada.** Se aplicó la migración de mensajería, se corrigió la provisión de roles para instituciones existentes y futuras, se publicó el paquete actualizado y se verificaron la aplicación, la base de datos, los permisos y los endpoints públicos.
+**Tarea 3 completada para el despliegue alojado.** Se aplicó la migración de mensajería, se corrigió la provisión de roles para instituciones existentes y futuras, se publicó el paquete actualizado y se verificaron la aplicación, la base de datos, los permisos y los endpoints públicos. Este resultado no constituye aprobación para uso comercial ni para almacenar datos personales reales.
 
 ## Base de datos y migraciones
 
@@ -18,7 +18,7 @@ Base de datos: `db84142`
 - Owner, Admin, Coordinator y Teacher tienen `messages.read` y `messages.send`; Student y Guardian no reciben esos permisos.
 - `Security.TenantIsolationPolicy` permanece habilitada con 195 predicados.
 
-## Despliegue MonsterASP
+## Despliegue del sitio alojado en MonsterASP
 
 - Paquete publicado: `EduNation-MonsterAsp-task3-role-fix-20261214.zip`.
 - ZIP cargado y extraído en `/wwwroot`; MonsterASP confirmó `Done`, 124 archivos, 87.3 MB.
@@ -31,7 +31,7 @@ Base de datos: `db84142`
 - Backend: 372 pruebas, 365 aprobadas, 7 omitidas, 0 fallidas.
 - Se añadió una prueba de integración que verifica los endpoints de mensajería: Owner/Admin/Coordinator/Teacher reciben acceso; Student/Guardian reciben 403.
 - Frontend: 70 pruebas aprobadas; compilación de producción correcta; lint con 0 advertencias y 0 errores.
-- Newman en producción: 4 solicitudes, 5 aserciones, 0 fallos.
+- Newman contra el sitio alojado: 4 solicitudes, 5 aserciones, 0 fallos.
   - `/` — HTTP 200.
   - `/api/messages` sin autenticación — HTTP 401.
   - `/api/finance` — HTTP 404.
@@ -55,6 +55,10 @@ Finanzas continúa deshabilitado y marcado como **«Próximamente»**. Los endpo
 - En esa sincronización, `main` quedó alineada con el repositorio local y el árbol de trabajo quedó limpio.
 - Se excluyeron archivos auxiliares de sesión local de Brave/Playwright, capturas temporales y secretos; no se versionó el backup de producción.
 - La migración de backfill no elimina roles ni asignaciones en `Down`, para evitar borrar cambios administrativos posteriores.
+
+## Clasificación del entorno y límites del hosting
+
+La guía operativa `docs/deployment/monsterasp-demo.md` identifica el plan MonsterASP Free como un entorno de demostración, no apto para cargas de producción ni para procesar datos personales reales. Por tanto, esta auditoría acredita el despliegue técnico y las comprobaciones descritas para el sitio alojado, pero no certifica un go-live comercial. Mantener únicamente datos sintéticos y completar una migración a un hosting/plan autorizado antes de operar con instituciones reales.
 
 ## Alcance y límites de la validación autenticada
 
