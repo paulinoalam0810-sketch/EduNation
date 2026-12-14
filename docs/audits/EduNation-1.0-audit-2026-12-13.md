@@ -1,5 +1,8 @@
 # EduNation 1.0 — auditoría técnica
 
+> **Nota histórica:** este informe refleja el estado observado el 13-12-2026, antes de completar las tareas 2 y 3. Sus pendientes de informes, mensajería, migraciones y despliegue fueron superados o actualizados por las auditorías posteriores. Para el estado vigente consulta [Tarea 2](EduNation-task2-implementation-2026-12-14.md), [Tarea 3](EduNation-task3-deployment-2026-12-14.md) y la [lista de preparación](../deployment/production-readiness-checklist.md). No interpretes este snapshot como estado actual.
+
+
 **Fecha:** 2026-12-13
 **Alcance:** repositorio local, SQL Server local, pruebas automatizadas y disponibilidad pública.
 **Límite:** no se aplicaron migraciones ni se desplegó código en MonsterASP.
