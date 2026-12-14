@@ -37,10 +37,10 @@ Fecha: 2026-12-14
 - Frontend: npm run lint — 0 advertencias, 0 errores.
 
 ## Cierre y continuidad
-- La Tarea 3 aplicó la migración de mensajería en producción, desplegó la aplicación y verificó los endpoints públicos; el resultado se documenta en [la auditoría de la Tarea 3](./EduNation-task3-deployment-2026-12-14.md).
+- La Tarea 3 aplicó la migración de mensajería en la base alojada, desplegó la aplicación y verificó los endpoints públicos; el resultado se documenta en [la auditoría de la Tarea 3](./EduNation-task3-deployment-2026-12-14.md).
 - La migración adicional `20261214190000_ProvisionRolesForExistingInstitutionMemberships` provisionó roles para membresías existentes.
-- El estado financiero permanece deliberadamente fuera del alcance funcional de esta entrega: la interfaz muestra «Próximamente» y las rutas financieras están deshabilitadas en producción.
-- La validación de esta auditoría corresponde al cierre de la Tarea 2. Los resultados de despliegue y producción se detallan por separado en la auditoría de la Tarea 3.
+- El estado financiero permanece deliberadamente fuera del alcance funcional de esta entrega: la interfaz muestra «Próximamente» y las rutas financieras respondieron HTTP 404 en el despliegue alojado auditado.
+- La validación de esta auditoría corresponde al cierre de la Tarea 2. Los resultados del despliegue alojado se detallan por separado en la auditoría de la Tarea 3.
 
 ## Trazabilidad del repositorio
 - Los cambios de las tareas 1, 2 y 3 quedaron sincronizados en `main` mediante el commit `cd962ff0f819bbffd6bfc341e5d3e91ba10b0d4a` (`feat: complete messaging reports and production role provisioning`).
