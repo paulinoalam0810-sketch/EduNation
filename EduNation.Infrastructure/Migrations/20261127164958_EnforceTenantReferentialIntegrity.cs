@@ -31,6 +31,7 @@ IF EXISTS (SELECT 1 FROM Evaluations WHERE InstitutionId IS NULL)
 IF EXISTS (SELECT 1 FROM Grades WHERE InstitutionId IS NULL)
     THROW 51000, 'Grades contain records without an InstitutionId.', 1;
 
+EXEC sys.sp_executesql N'
 UPDATE enrollment
 SET CourseSectionId = (
     SELECT TOP (1) section.Id
@@ -49,6 +50,7 @@ WHERE enrollment.CourseSectionId IS NULL
         AND section.CourseId = enrollment.CourseId
         AND section.AcademicPeriodId = enrollment.AcademicPeriodId
   ) = 1;
+';
 
 IF EXISTS (SELECT 1 FROM Enrollments WHERE CourseSectionId IS NULL)
     THROW 51000, 'Some enrollments cannot be linked to exactly one course section. Resolve them before applying this migration.', 1;

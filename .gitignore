@@ -369,3 +369,9 @@ EduNation.API/App_Data/
 
 # Local validation outputs
 /.validation/
+
+# Local-only MonsterASP / Playwright session helpers and screenshots
+EduNation.Web/.monsterasp-session.mjs
+EduNation.Web/artifacts-playwright-prod.mjs
+EduNation.Web/task3-playwright-login.mjs
+/edunation-login-check.png

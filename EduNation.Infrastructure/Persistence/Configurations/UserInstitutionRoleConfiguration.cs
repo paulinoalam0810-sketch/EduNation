@@ -10,6 +10,7 @@ public sealed class UserInstitutionRoleConfiguration : IEntityTypeConfiguration<
     {
         builder.ToTable("UserInstitutionRoles");
         builder.HasKey(x => new { x.UserId, x.InstitutionId, x.InstitutionRoleId });
+        builder.HasIndex(x => new { x.UserId, x.InstitutionId }).IsUnique();
         builder.Property(x => x.UserId).HasMaxLength(450);
         builder.HasOne<InstitutionRole>().WithMany()
             .HasForeignKey(x => new { x.InstitutionId, x.InstitutionRoleId })

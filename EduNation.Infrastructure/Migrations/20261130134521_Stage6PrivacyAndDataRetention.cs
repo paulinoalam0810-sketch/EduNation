@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -72,7 +72,7 @@ namespace EduNation.Infrastructure.Migrations
                 columns: new[] { "InstitutionId", "Status", "RequestedAt" });
 
             migrationBuilder.Sql("""
-                ALTER SECURITY POLICY [Security].[TenantIsolationPolicy]
+                EXEC(N'ALTER SECURITY POLICY [Security].[TenantIsolationPolicy]
                     ADD FILTER PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[PrivacyRequests],
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[PrivacyRequests] AFTER INSERT,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[PrivacyRequests] AFTER UPDATE,
@@ -82,12 +82,10 @@ namespace EduNation.Infrastructure.Migrations
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDataRetentionPolicies] AFTER INSERT,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDataRetentionPolicies] AFTER UPDATE,
                     ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDataRetentionPolicies] BEFORE UPDATE,
-                    ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDataRetentionPolicies] BEFORE DELETE;
-
-                GRANT SELECT, INSERT ON OBJECT::[dbo].[PrivacyRequests] TO [edunation_app_role];
-                GRANT UPDATE ([Status], [ResolutionNote], [ReviewedByUserId], [ReviewedAt]) ON OBJECT::[dbo].[PrivacyRequests] TO [edunation_app_role];
-                GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[InstitutionDataRetentionPolicies] TO [edunation_app_role];
-
+                    ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDataRetentionPolicies] BEFORE DELETE;');
+                EXEC(N'GRANT SELECT, INSERT ON OBJECT::[dbo].[PrivacyRequests] TO [edunation_app_role];');
+                EXEC(N'GRANT UPDATE ([Status], [ResolutionNote], [ReviewedByUserId], [ReviewedAt]) ON OBJECT::[dbo].[PrivacyRequests] TO [edunation_app_role];');
+                EXEC(N'GRANT SELECT, INSERT, UPDATE ON OBJECT::[dbo].[InstitutionDataRetentionPolicies] TO [edunation_app_role];');
                 IF NOT EXISTS (SELECT 1 FROM dbo.PermissionDefinitions WHERE Code = N'privacy.manage')
                     INSERT INTO dbo.PermissionDefinitions(Code, Name, Category, Description)
                     VALUES (N'privacy.manage', N'Gestionar privacidad', N'Privacidad', N'Revisar solicitudes de privacidad y configurar politicas de conservacion.');

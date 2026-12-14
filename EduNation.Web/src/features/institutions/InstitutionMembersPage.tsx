@@ -244,7 +244,7 @@ export function InstitutionMembersPage() {
                       <td><span className={member.status === 'Active' ? 'student-status student-status-active' : 'student-status'}>{statusLabel(member.status)}</span></td>
                       <td>{formatDate(member.createdAt)}</td>
                       <td><div className="student-row-actions">
-                        <button aria-label={`Administrar roles de ${member.email}`} title="Administrar roles" disabled={member.status !== 'Active'} onClick={() => { setSuccessMessage(''); setSelectedRoleIds((rolesQuery.data ?? []).filter(role => member.roles.includes(role.name) || member.primaryRole === role.name).map(role => role.id)); setSelectedMember(member) }}><ShieldCheck size={15} /></button>
+                        <button aria-label={`Administrar roles de ${member.email}`} title="Administrar roles" disabled={member.status !== 'Active' || rolesQuery.isPending} onClick={() => { setSuccessMessage(''); const currentRole = (rolesQuery.data ?? []).find(role => role.name === member.primaryRole) ?? (rolesQuery.data ?? []).find(role => member.roles.includes(role.name)); setSelectedRoleIds(currentRole ? [currentRole.id] : []); setSelectedMember(member) }}><ShieldCheck size={15} /></button>
                         {member.status === 'Active' && <button aria-label={`Suspender ${member.email}`} title="Suspender acceso" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'suspend')}><UserX size={15} /></button>}
                         {member.status === 'Suspended' && <button aria-label={`Reactivar ${member.email}`} title="Reactivar acceso" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'reactivate')}><Check size={15} /></button>}
                         {member.status !== 'Revoked' && <button aria-label={`Revocar ${member.email}`} title="Revocar membresía" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'revoke')}><X size={15} /></button>}
@@ -297,9 +297,7 @@ export function InstitutionMembersPage() {
                   const isProtectedOwner = role.name === 'Owner' && !isSuperAdmin
                     && (selectedMember.userId !== user?.id || activeOwnerCount <= 1)
                   return <label key={role.id} className="institution-role-option">
-                    <input type="checkbox" checked={isSelected} disabled={isProtectedOwner} onChange={event => setSelectedRoleIds(current =>
-                      event.target.checked ? [...current, role.id] : current.filter(id => id !== role.id),
-                    )} />
+                    <input type="radio" name={`member-role-${selectedMember.userId}`} checked={isSelected} disabled={isProtectedOwner} onChange={() => setSelectedRoleIds([role.id])} />
                     <span><strong>{role.name}</strong><small>{role.description || (role.isSystem ? 'Rol estándar del sistema' : 'Rol institucional')}</small></span>
                     {isProtectedOwner && <small>Protegido</small>}
                   </label>
@@ -307,8 +305,8 @@ export function InstitutionMembersPage() {
             {rolesMutation.isError && <p className="students-error" role="alert">{rolesMutation.error.message}</p>}
             <div className="students-form-actions">
               <button className="students-secondary-button" type="button" onClick={() => setSelectedMember(null)}>Cancelar</button>
-              <button className="primary-button" type="button" disabled={rolesMutation.isPending || selectedRoleIds.length === 0 || rolesQuery.isError} onClick={() => rolesMutation.mutate()}>
-                {rolesMutation.isPending ? 'Guardando…' : 'Guardar roles'}
+              <button className="primary-button" type="button" disabled={rolesMutation.isPending || selectedRoleIds.length !== 1 || rolesQuery.isError} onClick={() => rolesMutation.mutate()}>
+                {rolesMutation.isPending ? 'Guardando…' : 'Guardar rol'}
               </button>
             </div>
           </section>

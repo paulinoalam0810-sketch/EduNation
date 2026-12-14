@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -435,6 +435,40 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             db.Entry(membership).Property(nameof(UserInstitution.AccountType)).CurrentValue = "Staff";
             if (!permissionAlreadyExists) db.InstitutionRolePermissions.Remove(permission);
             await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task MessagingEndpoints_ShouldBeAvailableOnlyToStaffRoles()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var membership = await db.UserInstitutions.SingleAsync(item =>
+            item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
+        var originalRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
+        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian" };
+        var protectedPaths = new[] { "/api/messages", "/api/messages/recipients" };
+
+        try
+        {
+            foreach (var roleName in roleNames)
+            {
+                await AssignRoleAsync(db, roleName);
+                using var client = _factory.CreateAuthenticatedClient(roleName, InstitutionId);
+                foreach (var path in protectedPaths)
+                {
+                    using var response = await client.GetAsync(path);
+                    var shouldBeAllowed = roleName is "Owner" or "Admin" or "Coordinator" or "Teacher";
+                    Assert.True(
+                        shouldBeAllowed ? response.StatusCode == HttpStatusCode.OK : response.StatusCode == HttpStatusCode.Forbidden,
+                        $"{roleName} access to {path} returned {(int)response.StatusCode} ({response.StatusCode}).");
+                }
+            }
+        }
+        finally
+        {
+            await RestoreOriginalRoleAsync(db, membership, originalRole);
         }
     }
 

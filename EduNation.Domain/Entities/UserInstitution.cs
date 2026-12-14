@@ -6,6 +6,7 @@ public class UserInstitution
     public Guid InstitutionId { get; private set; }
     // Legacy single-role field retained during the role migration.
     public string Role { get; private set; } = "Student";
+    public Guid? PreviousRoleId { get; private set; }
     public string AccountType { get; private set; } = "Student";
     public MembershipStatus Status { get; private set; } = MembershipStatus.Active;
     public DateTimeOffset CreatedAt { get; private set; }
@@ -58,5 +59,10 @@ public class UserInstitution
     {
         if (string.IsNullOrWhiteSpace(role)) throw new ArgumentException("Role cannot be empty.", nameof(role));
         Role = role.Trim();
+    }
+
+    public void SetPreviousRoleId(Guid? roleId)
+    {
+        PreviousRoleId = roleId;
     }
 }

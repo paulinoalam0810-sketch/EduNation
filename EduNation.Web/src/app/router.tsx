@@ -13,6 +13,8 @@ import { GradesRoute } from '../features/grades/GradesRoute'
 import { DocumentsPage } from '../features/documents/DocumentsPage'
 import { PrivacyPage } from '../features/privacy/PrivacyPage'
 import { FinancePage } from '../features/finance/FinancePage'
+import { ReportsPage } from '../features/reports/ReportsPage'
+import { MessagesPage } from '../features/messages/MessagesPage'
 import { LoginPage } from '../features/auth/LoginPage'
 import { AcceptInvitationPage, ConfirmEmailPage, ForgotPasswordPage, ResetPasswordPage } from '../features/auth/AuthFlowPages'
 import { InstitutionMembersRoute } from '../features/institutions/InstitutionMembersRoute'
@@ -20,6 +22,7 @@ import { InstitutionSettingsRoute } from '../features/institutions/InstitutionSe
 import { InstitutionRolesRoute } from '../features/institutions/InstitutionRolesRoute'
 import { ProtectedRoute } from './ProtectedRoute'
 import { StaffRoute } from './StaffRoute'
+import { MessagingRoute } from './MessagingRoute'
 import { SuperAdminPage } from '../features/superadmin/SuperAdminPage'
 
 export const router = createBrowserRouter([
@@ -50,12 +53,14 @@ export const router = createBrowserRouter([
               { path: 'enrollments', element: <EnrollmentsRoute /> },
               { path: 'attendance', element: <AttendanceRoute /> },
               { path: 'grades', element: <GradesRoute /> },
+              { path: 'reports', element: <ReportsPage /> },
               { path: 'finance', element: <FinancePage /> },
               { path: 'institution', element: <InstitutionSettingsRoute /> },
               { path: 'institution/members', element: <InstitutionMembersRoute /> },
               { path: 'institution/roles', element: <InstitutionRolesRoute /> },
             ],
           },
+          { element: <MessagingRoute />, children: [{ path: 'messages', element: <MessagesPage /> }] },
         ],
       },
     ],

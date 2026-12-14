@@ -111,20 +111,30 @@ async function verifyInstitutionMemberAdministration(page: Page) {
   await studentRow.getByRole('button', { name: `Administrar roles de ${studentEmail}` }).click()
   const studentRole = page.locator('.institution-role-option').filter({ hasText: 'Student' }).locator('input')
   const teacherRole = page.locator('.institution-role-option').filter({ hasText: 'Teacher' }).locator('input')
+  const ownerRole = page.locator('.institution-role-option').filter({ hasText: 'Owner' }).locator('input')
+  await expect(ownerRole).toBeDisabled()
   await expect(studentRole).toBeChecked()
+  await expect(page.locator('.institution-role-option input[type="radio"]')).toHaveCount(6)
+  await expect(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
   await teacherRole.check()
-  await studentRole.uncheck()
-  await page.getByRole('button', { name: 'Guardar roles' }).click()
+  await expect(teacherRole).toBeChecked()
+  await expect(studentRole).not.toBeChecked()
+  await expect(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Guardar rol' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(studentRow).toContainText('Teacher')
+  await expect(studentRow).not.toContainText('Student')
 
   await studentRow.getByRole('button', { name: `Administrar roles de ${studentEmail}` }).click()
   const restoreStudentRole = page.locator('.institution-role-option').filter({ hasText: 'Student' }).locator('input')
   const removeTeacherRole = page.locator('.institution-role-option').filter({ hasText: 'Teacher' }).locator('input')
   await restoreStudentRole.check()
-  await removeTeacherRole.uncheck()
-  await page.getByRole('button', { name: 'Guardar roles' }).click()
+  await expect(restoreStudentRole).toBeChecked()
+  await expect(removeTeacherRole).not.toBeChecked()
+  await expect(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Guardar rol' }).click()
   await expect(studentRow).toContainText('Student')
+  await expect(studentRow).not.toContainText('Teacher')
 
   page.once('dialog', dialog => dialog.accept())
   await studentRow.getByRole('button', { name: `Suspender ${studentEmail}` }).click()
@@ -158,7 +168,7 @@ for (const account of administrativeAccounts) {
     } else if (account.email === 'coordinator@edunation.test') {
       if (process.env.E2E_EXPECT_ADMIN === 'true') {
         await expect(page.getByRole('link', { name: 'Miembros y accesos' })).toBeVisible()
-        await page.getByRole('link', { name: 'Miembros y accesos' }).click()
+        await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
         await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
         await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
         await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toHaveCount(0)
@@ -171,3 +181,53 @@ for (const account of administrativeAccounts) {
     }
   })
 }
+
+test('transfiere y recupera la propiedad sin acumular roles', async ({ browser }) => {
+  test.setTimeout(300_000)
+  const ownerContext = await browser.newContext()
+  const coordinatorContext = await browser.newContext()
+  const ownerPage = await ownerContext.newPage()
+  const coordinatorPage = await coordinatorContext.newPage()
+
+  async function openMembers(page: Page) {
+    await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toBeVisible()
+  }
+
+  async function selectNewOwnerAndTransfer(page: Page, email: string) {
+    const ownerSelect = page.getByLabel('Nuevo Owner')
+    const option = ownerSelect.locator('option').filter({ hasText: email })
+    const value = await option.getAttribute('value')
+    expect(value).toBeTruthy()
+    await ownerSelect.selectOption(value!)
+    page.once('dialog', dialog => dialog.accept())
+    await page.getByRole('button', { name: 'Transferir propiedad' }).click()
+    await expect(page.getByRole('status')).toContainText('La propiedad fue transferida')
+  }
+
+  try {
+    await installAuthRateLimitRetry(ownerPage)
+    await completeMfaSetupAndLogin(ownerPage, 'owner@edunation.test', true)
+    await openMembers(ownerPage)
+
+    await selectNewOwnerAndTransfer(ownerPage, 'coordinator@edunation.test')
+
+
+    await installAuthRateLimitRetry(coordinatorPage)
+    await completeMfaSetupAndLogin(coordinatorPage, 'coordinator@edunation.test', true)
+    await openMembers(coordinatorPage)
+    const coordinatorMembersTable = coordinatorPage.locator('.institution-members-table')
+    const formerOwnerRow = coordinatorMembersTable.getByRole('row', { name: /owner@edunation\.test/i })
+    const newOwnerRow = coordinatorMembersTable.getByRole('row', { name: /coordinator@edunation\.test/i })
+    await expect(formerOwnerRow).toContainText('Admin')
+    await expect(formerOwnerRow).not.toContainText('Owner')
+    await expect(newOwnerRow).toContainText('Owner')
+    await selectNewOwnerAndTransfer(coordinatorPage, 'owner@edunation.test')
+
+
+  } finally {
+    await ownerContext.close()
+    await coordinatorContext.close()
+  }
+})

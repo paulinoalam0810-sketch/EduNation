@@ -42,6 +42,7 @@ var builder = WebApplication.CreateBuilder(args);
 var isProduction = builder.Environment.IsProduction();
 var isTesting = builder.Environment.IsEnvironment("Testing");
 var isDemo = builder.Environment.IsEnvironment("Demo");
+var financeEnabled = builder.Configuration.GetValue<bool?>("Features:FinanceEnabled") ?? isTesting;
 var allowedLoginEmails = builder.Configuration.GetSection("Security:AllowedLoginEmails").Get<string[]>() ?? [];
 var requiredAllowedLoginEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 {
@@ -437,6 +438,7 @@ builder.Services.AddScoped<ISuperAdminBootstrapService, SuperAdminBootstrapServi
 builder.Services.AddScoped<IInstitutionInvitationManagementService, InstitutionInvitationManagementService>();
 builder.Services.AddScoped<EmailOutboxProcessor>();
 builder.Services.AddScoped<IInstitutionNotificationService, InstitutionNotificationService>();
+builder.Services.AddScoped<EduNation.Application.Abstractions.Persistence.IInstitutionMessagingService, InstitutionMessagingService>();
 if (string.Equals(documentStorageProvider, "S3", StringComparison.OrdinalIgnoreCase))
     builder.Services.AddSingleton<IInstitutionDocumentStorage, S3InstitutionDocumentStorage>();
 else
@@ -614,6 +616,18 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseRateLimiter();
+app.Use(async (context, next) =>
+{
+    if (!financeEnabled
+        && (context.Request.Path.StartsWithSegments("/api/finance", StringComparison.OrdinalIgnoreCase)
+            || context.Request.Path.StartsWithSegments("/api/my-finance", StringComparison.OrdinalIgnoreCase)))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    await next();
+});
 app.UseAuthentication();
 app.UseMiddleware<EduNation.API.Security.TenantAccessMiddleware>();
 app.UseAuthorization();

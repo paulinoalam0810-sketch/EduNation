@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Hosting;
+﻿using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -129,6 +129,7 @@ namespace EduNation.Application.Tests.Infrastructure
                 "courses.read", "courses.manage", "enrollments.read", "enrollments.manage",
                 "attendance.read", "attendance.manage", "grades.read", "grades.manage",
                 "academic-periods.read", "academic-periods.manage", "audit.read",
+                "messages.read", "messages.send",
                 "finance.read", "finance.charges.manage", "finance.payments.record",
                 "finance.adjustments.approve", "finance.settings.manage", "privacy.manage"
             };
@@ -165,8 +166,10 @@ namespace EduNation.Application.Tests.Infrastructure
                     "COORDINATOR" => permissionCodes.Where(code => code is
                         "students.read" or "teachers.read" or "courses.read" or "enrollments.read"
                         or "attendance.read" or "attendance.manage" or "grades.read" or "academic-periods.read"
-                        or "finance.read" or "finance.charges.manage" or "finance.payments.record"),
-                    "TEACHER" => permissionCodes.Where(code => code == "courses.read"),
+                        or "finance.read" or "finance.charges.manage" or "finance.payments.record"
+                        or "messages.read" or "messages.send"),
+                    "TEACHER" => permissionCodes.Where(code => code is
+                        "courses.read" or "messages.read" or "messages.send"),
                     "TESTOPERATOR" => permissionCodes.Where(code =>
                         !code.StartsWith("institution.", StringComparison.Ordinal)
                         && !code.StartsWith("roles.", StringComparison.Ordinal)

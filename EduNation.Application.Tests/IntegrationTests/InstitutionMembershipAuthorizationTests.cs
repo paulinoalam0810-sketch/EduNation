@@ -1,3 +1,4 @@
+using EduNation.Application.Abstractions.Persistence;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -385,6 +386,13 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
                 && item.InstitutionId == ActiveInstitutionId
                 && item.InstitutionRoleId == teacherRole.Id));
 
+            using (var multipleRolesResponse = await ownerClient.PutAsJsonAsync(
+                $"{memberRoute}/roles", new { RoleIds = new[] { teacherRole.Id, studentRole.Id } }))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, multipleRolesResponse.StatusCode);
+            }
+            Assert.Equal(1, await db.UserInstitutionRoles.CountAsync(item =>
+                item.UserId == targetUser.Id && item.InstitutionId == ActiveInstitutionId));
             using (var ownerAssignmentResponse = await ownerClient.PutAsJsonAsync(
                 $"{memberRoute}/roles", new { RoleIds = new[] { ownerRole.Id } }))
             {
@@ -498,6 +506,8 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
             item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId);
         var ownerRole = await db.InstitutionRoles.SingleAsync(item =>
             item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "OWNER");
+        var adminRole = await db.InstitutionRoles.SingleAsync(item =>
+            item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "ADMIN");
         var testOperatorRole = await db.InstitutionRoles.SingleAsync(item =>
             item.InstitutionId == ActiveInstitutionId && item.NormalizedName == "TESTOPERATOR");
         var currentAssignments = await db.UserInstitutionRoles
@@ -506,6 +516,7 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
         db.UserInstitutionRoles.RemoveRange(currentAssignments);
         db.UserInstitutionRoles.Add(new UserInstitutionRole(actingUserId, ActiveInstitutionId, ownerRole.Id));
         actingMembership.ChangeLegacyRole(ownerRole.Name);
+        actingMembership.SetPreviousRoleId(null);
 
         var email = $"successor-{Guid.NewGuid():N}@edunation.test";
         var successor = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
@@ -530,6 +541,7 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
             await db.Entry(successorMembership).ReloadAsync();
             Assert.Equal("Admin", actingMembership.Role);
             Assert.Equal("Owner", successorMembership.Role);
+            Assert.Equal(testOperatorRole.Id, successorMembership.PreviousRoleId);
             Assert.False(await db.UserInstitutionRoles.AnyAsync(item =>
                 item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId
                 && item.InstitutionRoleId == ownerRole.Id));
@@ -537,6 +549,10 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
                 item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId
                 && item.InstitutionRoleId == ownerRole.Id));
 
+            Assert.Equal(1, await db.UserInstitutionRoles.CountAsync(item =>
+                item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId));
+            Assert.Equal(1, await db.UserInstitutionRoles.CountAsync(item =>
+                item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId));
             using var formerOwnerResponse = await ownerClient.PostAsJsonAsync(
                 $"/api/institutions/{ActiveInstitutionId}/members/ownership/transfer",
                 new { TargetUserId = actingUserId });
@@ -547,6 +563,26 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
                 $"/api/institutions/{ActiveInstitutionId}/members/ownership/transfer",
                 new { TargetUserId = actingUserId });
             Assert.Equal(HttpStatusCode.Forbidden, formerAdminResponse.StatusCode);
+            var memberManagement = _factory.Services.GetRequiredService<IInstitutionMemberManagementService>();
+            var transferBack = await memberManagement.TransferOwnershipAsync(
+                ActiveInstitutionId, successor.Id, actingUserId, CancellationToken.None);
+            Assert.Equal(MemberManagementStatus.Success, transferBack);
+            await db.Entry(actingMembership).ReloadAsync();
+            await db.Entry(successorMembership).ReloadAsync();
+            Assert.Equal("Owner", actingMembership.Role);
+            Assert.Equal("TestOperator", successorMembership.Role);
+            Assert.Null(successorMembership.PreviousRoleId);
+            Assert.Equal(1, await db.UserInstitutionRoles.CountAsync(item =>
+                item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId));
+            Assert.Equal(1, await db.UserInstitutionRoles.CountAsync(item =>
+                item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId));
+            Assert.True(await db.UserInstitutionRoles.AnyAsync(item =>
+                item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId
+                && item.InstitutionRoleId == ownerRole.Id));
+            Assert.True(await db.UserInstitutionRoles.AnyAsync(item =>
+                item.UserId == successor.Id && item.InstitutionId == ActiveInstitutionId
+                && item.InstitutionRoleId == testOperatorRole.Id));
+            Assert.Equal(adminRole.Id, actingMembership.PreviousRoleId);
         }
         finally
         {
@@ -570,6 +606,7 @@ public sealed class InstitutionMembershipAuthorizationTests : IClassFixture<Cust
             var persistedActingMembership = await db.UserInstitutions.SingleAsync(item =>
                 item.UserId == actingUserId && item.InstitutionId == ActiveInstitutionId);
             persistedActingMembership.ChangeLegacyRole(testOperatorRole.Name);
+            persistedActingMembership.SetPreviousRoleId(null);
             await db.SaveChangesAsync();
         }
     }

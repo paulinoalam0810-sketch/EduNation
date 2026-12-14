@@ -17,7 +17,7 @@ namespace EduNation.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -993,6 +993,68 @@ namespace EduNation.Infrastructure.Migrations
                     b.ToTable("Institutions", (string)null);
                 });
 
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionConversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("LastMessageAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("InstitutionId", "LastMessageAt");
+
+                    b.ToTable("InstitutionConversations", (string)null);
+                });
+
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionConversationParticipant", b =>
+                {
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastReadAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("ConversationId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("InstitutionId", "ConversationId");
+
+                    b.HasIndex("InstitutionId", "UserId", "ConversationId");
+
+                    b.ToTable("InstitutionConversationParticipants", (string)null);
+                });
+
             modelBuilder.Entity("EduNation.Domain.Entities.InstitutionDataRetentionPolicy", b =>
                 {
                     b.Property<Guid>("InstitutionId")
@@ -1221,6 +1283,39 @@ namespace EduNation.Infrastructure.Migrations
                     b.HasIndex("InstitutionId", "InstitutionRoleId");
 
                     b.ToTable("InstitutionInvitations", (string)null);
+                });
+
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SenderUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("InstitutionId", "ConversationId", "SentAt");
+
+                    b.ToTable("InstitutionMessages", (string)null);
                 });
 
             modelBuilder.Entity("EduNation.Domain.Entities.InstitutionNotification", b =>
@@ -1826,6 +1921,9 @@ namespace EduNation.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("PreviousRoleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -1862,6 +1960,9 @@ namespace EduNation.Infrastructure.Migrations
                     b.HasKey("UserId", "InstitutionId", "InstitutionRoleId");
 
                     b.HasIndex("InstitutionId", "InstitutionRoleId");
+
+                    b.HasIndex("UserId", "InstitutionId")
+                        .IsUnique();
 
                     b.ToTable("UserInstitutionRoles", (string)null);
                 });
@@ -2462,6 +2563,37 @@ namespace EduNation.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionConversation", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduNation.Domain.Entities.Institution", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionConversationParticipant", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduNation.Domain.Entities.InstitutionConversation", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId", "ConversationId")
+                        .HasPrincipalKey("InstitutionId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EduNation.Domain.Entities.InstitutionDataRetentionPolicy", b =>
                 {
                     b.HasOne("EduNation.Domain.Entities.Institution", null)
@@ -2535,6 +2667,22 @@ namespace EduNation.Infrastructure.Migrations
                         .HasForeignKey("InstitutionId", "InstitutionRoleId")
                         .HasPrincipalKey("InstitutionId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EduNation.Domain.Entities.InstitutionMessage", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduNation.Domain.Entities.InstitutionConversation", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId", "ConversationId")
+                        .HasPrincipalKey("InstitutionId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

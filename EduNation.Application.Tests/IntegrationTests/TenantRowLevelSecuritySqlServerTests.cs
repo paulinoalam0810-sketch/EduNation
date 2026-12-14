@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using EduNation.Application.Abstractions.Tenancy;
@@ -399,6 +399,10 @@ public sealed class TenantRowLevelSecuritySqlServerTests
         Assert.Contains("InstitutionRolePermissions", protectedTables);
         Assert.Contains("UserInstitutionRoles", protectedTables);
         Assert.DoesNotContain("EmailOutboxMessages", protectedTables);
+        Assert.DoesNotContain("RefreshTokens", protectedTables);
+        Assert.DoesNotContain("SuperAdminAccessGrants", protectedTables);
+        Assert.DoesNotContain("SuperAdminAuditLogs", protectedTables);
+        Assert.DoesNotContain("UserInstitutions", protectedTables);
 
         foreach (var table in protectedTables)
         {

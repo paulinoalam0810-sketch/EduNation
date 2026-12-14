@@ -115,8 +115,10 @@ public sealed class InstitutionRepository : IInstitutionRepository
                 ["Coordinator"] = permissionCodes.Where(code => code is
                     "students.read" or "teachers.read" or "courses.read" or "enrollments.read"
                     or "attendance.read" or "attendance.manage" or "grades.read" or "academic-periods.read"
-                    or "finance.read" or "finance.charges.manage" or "finance.payments.record").ToArray(),
-                ["Teacher"] = ["courses.read"],
+                    or "finance.read" or "finance.charges.manage" or "finance.payments.record"
+                    or "messages.read" or "messages.send").ToArray(),
+                ["Teacher"] = permissionCodes.Where(code => code is
+                    "courses.read" or "messages.read" or "messages.send").ToArray(),
                 ["Student"] = [],
                 ["Guardian"] = []
             };

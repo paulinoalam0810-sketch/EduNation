@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -401,6 +401,18 @@ public sealed class AuthSecurityIntegrationTests : IDisposable
             .ToListAsync();
         Assert.Equal(6, provisionedRoles.Count);
         var ownerRole = provisionedRoles.Single(item => item.NormalizedName == "OWNER");
+        var provisionedCoordinator = provisionedRoles.Single(item => item.NormalizedName == "COORDINATOR");
+        var provisionedTeacher = provisionedRoles.Single(item => item.NormalizedName == "TEACHER");
+        var provisionedMessagingPermissions = await dbContext.InstitutionRolePermissions.IgnoreQueryFilters()
+            .Where(item => item.InstitutionId == scopedInstitutionId
+                && (item.InstitutionRoleId == provisionedCoordinator.Id || item.InstitutionRoleId == provisionedTeacher.Id)
+                && (item.PermissionCode == "messages.read" || item.PermissionCode == "messages.send"))
+            .ToListAsync();
+        Assert.Equal(4, provisionedMessagingPermissions.Count);
+        Assert.Contains(provisionedMessagingPermissions, item => item.InstitutionRoleId == provisionedCoordinator.Id && item.PermissionCode == "messages.read");
+        Assert.Contains(provisionedMessagingPermissions, item => item.InstitutionRoleId == provisionedCoordinator.Id && item.PermissionCode == "messages.send");
+        Assert.Contains(provisionedMessagingPermissions, item => item.InstitutionRoleId == provisionedTeacher.Id && item.PermissionCode == "messages.read");
+        Assert.Contains(provisionedMessagingPermissions, item => item.InstitutionRoleId == provisionedTeacher.Id && item.PermissionCode == "messages.send");
 
         using var missingReasonRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/switch-institution")
         {

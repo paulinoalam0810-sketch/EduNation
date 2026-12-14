@@ -1,10 +1,10 @@
 # EduNation production-readiness checklist
 
-This checklist defines what must be completed before the first production deployment. It is a preparation document, not confirmation that production infrastructure exists. Do not deploy or create paid cloud resources until the deployment target and budget are explicitly approved.
+This checklist tracks the remaining production-readiness work for the existing EduNation deployment. Do not provision paid resources, change production configuration, or release schema/code changes without explicit approval.
 
 ## 1. Hosting and network
 
-- [ ] Select the Azure hosting model and region (for example, App Service or Container Apps).
+- [x] Initial hosting is deployed on MonsterASP at https://edunation.runasp.net. Confirm the exact hosting plan, runtime limits, backup capabilities and support terms in the provider panel before relying on them.
 - [ ] Provision production and staging separately.
 - [ ] Configure the public EduNation domain and HTTPS certificate.
 - [ ] Configure trusted reverse proxies and forwarded headers; never trust arbitrary forwarded headers.
@@ -76,4 +76,4 @@ The current PC backup tasks are development safeguards. They depend on an intera
 
 ## Current boundary
 
-EduNation is being prepared for production, but it has not been deployed. Cloud resources, production domain/email, independent production backup and recovery, formal legal/privacy review, external penetration testing and final go-live approval remain outside the completed development work.
+EduNation is currently deployed at https://edunation.runasp.net. On 2026-12-03, the public homepage, /health/live and /health/ready returned HTTP 200; unauthenticated /api/auth/me and /api/students returned the expected HTTP 401. These checks confirm availability, not full functional or security acceptance. The production migration history and schema have not yet been directly inspected. Before declaring full go-live readiness, verify migration history and schema using a dedicated migration/read-only identity, confirm production role flows, and complete backup/restore, Data Protection recovery, operational monitoring, privacy/legal review and independent security testing. Do not apply migrations or deploy releases until the production backup is verified and the release is explicitly approved.

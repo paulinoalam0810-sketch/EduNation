@@ -20,7 +20,7 @@ if (args.Any(argument => argument is not "--apply" and not "--reset-demo-mfa" an
     throw new ArgumentException("Supported arguments: --help, --apply, or --reset-demo-mfa.");
 if (args.Contains("--help", StringComparer.OrdinalIgnoreCase))
 {
-    Console.WriteLine("EduNation local test data seeder\nDefault: dry run. Use --apply to create local test data, or --reset-demo-mfa to reset MFA for the three local administrative demo accounts.\nRequires ASPNETCORE_ENVIRONMENT=Development and the EduNation API user secret.");
+    Console.WriteLine("EduNation local test data seeder\nDefault: dry run. Use --apply to create local test data, or --reset-demo-mfa to reset MFA for the three local administrative demo accounts.\nRequires ASPNETCORE_ENVIRONMENT=Development and the EduNation API user secret. Set EDUNATION_TEST_DATABASE=EduNationE2E to target the isolated local test copy (default: EduNation).");
     return;
 }
 
@@ -33,17 +33,22 @@ var secretsPath = Path.Combine(
 var configuration = new ConfigurationBuilder()
     .AddJsonFile(secretsPath, optional: false)
     .Build();
-var connectionString = configuration.GetConnectionString("DefaultConnection")
+var configuredConnectionString = configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is missing from API user-secrets.");
-var sql = new SqlConnectionStringBuilder(connectionString);
+var sql = new SqlConnectionStringBuilder(configuredConnectionString);
 var localSqlExpressSources = new[]
 {
     @".\SQLEXPRESS", @"(local)\SQLEXPRESS", @"localhost\SQLEXPRESS",
     $@"{Environment.MachineName}\SQLEXPRESS"
 };
-if (!string.Equals(sql.InitialCatalog, "EduNation", StringComparison.OrdinalIgnoreCase)
+var requestedDatabase = Environment.GetEnvironmentVariable("EDUNATION_TEST_DATABASE");
+if (string.IsNullOrWhiteSpace(requestedDatabase))
+    requestedDatabase = "EduNation";
+if (!new[] { "EduNation", "EduNationE2E" }.Contains(requestedDatabase, StringComparer.OrdinalIgnoreCase)
     || !localSqlExpressSources.Contains(sql.DataSource, StringComparer.OrdinalIgnoreCase))
-    throw new InvalidOperationException("Refusing to run: only the EduNation database on this computer's SQL Server Express instance is allowed.");
+    throw new InvalidOperationException("Refusing to run: only EduNation or the explicitly selected EduNationE2E database on this computer's SQL Server Express instance is allowed.");
+sql.InitialCatalog = requestedDatabase;
+var connectionString = sql.ConnectionString;
 var localCatalogConnectionString = new SqlConnectionStringBuilder
 {
     DataSource = sql.DataSource,
@@ -107,13 +112,6 @@ if (!apply)
 }
 
 var testPassword = Environment.GetEnvironmentVariable("EDUNATION_TEST_PASSWORD");
-if (string.IsNullOrWhiteSpace(testPassword)
-    || testPassword.Length < 12
-    || !testPassword.Any(char.IsUpper)
-    || !testPassword.Any(char.IsLower)
-    || !testPassword.Any(char.IsDigit)
-    || !testPassword.Any(character => !char.IsLetterOrDigit(character)))
-    throw new InvalidOperationException("Set EDUNATION_TEST_PASSWORD to a temporary password of at least 12 characters with uppercase, lowercase, a digit and a symbol.");
 
 var userIds = new Dictionary<string, string>(StringComparer.Ordinal);
 await using (var globalProvider = CreateProvider(connectionString, null))
@@ -166,6 +164,13 @@ await using (var globalScope = globalProvider.CreateAsyncScope())
             continue;
         }
 
+        if (string.IsNullOrWhiteSpace(testPassword)
+            || testPassword.Length < 12
+            || !testPassword.Any(char.IsUpper)
+            || !testPassword.Any(char.IsLower)
+            || !testPassword.Any(char.IsDigit)
+            || !testPassword.Any(character => !char.IsLetterOrDigit(character)))
+            throw new InvalidOperationException("Set EDUNATION_TEST_PASSWORD to a temporary password only when creating new local test accounts.");
         var user = new IdentityUser
         {
             UserName = account.Email,
@@ -214,7 +219,7 @@ await using (var catalogScope = catalogProvider.CreateAsyncScope())
 await SeedInstitutionAsync(connectionString, institutionAId, accounts, userIds);
 await SeedInstitutionAsync(connectionString, institutionBId, accounts, userIds, ownerOnly: true);
 Console.WriteLine("TEST DATA CREATED SUCCESSFULLY.");
-Console.WriteLine("All accounts use password: " + testPassword);
+Console.WriteLine("All accounts use the configured test password.");
 foreach (var account in accounts)
     Console.WriteLine($"{account.Email} | {account.Role}");
 Console.WriteLine($"Institution A: {institutionAId} ({institutionACode})");
@@ -256,11 +261,19 @@ static async Task SeedInstitutionAsync(
         throw new InvalidOperationException("Permission catalog is empty. Apply the authorization migrations before seeding.");
 
     var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian" };
-    if (await db.InstitutionRoles.AnyAsync(role => roleNames.Contains(role.Name)))
-        throw new InvalidOperationException("Demo roles already exist for this institution. Refusing to duplicate seeded data.");
-    var roles = roleNames.Select(name => new InstitutionRole(institutionId, name, "Rol del conjunto de pruebas", isSystem: true)).ToArray();
-    db.InstitutionRoles.AddRange(roles);
-    await db.SaveChangesAsync();
+    var roles = await db.InstitutionRoles
+        .Where(role => roleNames.Contains(role.Name))
+        .ToListAsync();
+    if (roles.Count != 0 && roles.Count != roleNames.Length)
+        throw new InvalidOperationException("The institution has a partial demo role set. Refusing to guess which roles should be changed.");
+    if (roles.Count == 0)
+    {
+        roles = roleNames
+            .Select(name => new InstitutionRole(institutionId, name, "Rol del conjunto de pruebas", isSystem: true))
+            .ToList();
+        db.InstitutionRoles.AddRange(roles);
+        await db.SaveChangesAsync();
+    }
 
     var coordinatorPermissions = new[]
     {
@@ -268,6 +281,11 @@ static async Task SeedInstitutionAsync(
         "attendance.read", "attendance.manage", "grades.read", "academic-periods.read",
         "finance.read", "finance.charges.manage", "finance.payments.record"
     };
+    var roleIds = roles.ToDictionary(role => role.Name, role => role.Id, StringComparer.Ordinal);
+    var existingRolePermissions = await db.InstitutionRolePermissions.AsNoTracking()
+        .Where(permission => permission.InstitutionId == institutionId
+            && roleIds.Values.Contains(permission.InstitutionRoleId))
+        .ToListAsync();
     foreach (var role in roles)
     {
         var permissions = role.Name switch
@@ -277,24 +295,41 @@ static async Task SeedInstitutionAsync(
             "Teacher" => new[] { "courses.read" },
             _ => Array.Empty<string>()
         };
+        var existingCodes = existingRolePermissions
+            .Where(permission => permission.InstitutionRoleId == role.Id)
+            .Select(permission => permission.PermissionCode)
+            .ToHashSet(StringComparer.Ordinal);
         foreach (var permission in permissions)
         {
             if (!appliedPermissions.Contains(permission, StringComparer.Ordinal))
                 throw new InvalidOperationException($"Required permission is missing: {permission}");
-            db.InstitutionRolePermissions.Add(new InstitutionRolePermission(institutionId, role.Id, permission));
+            if (!existingCodes.Contains(permission))
+                db.InstitutionRolePermissions.Add(new InstitutionRolePermission(institutionId, role.Id, permission));
         }
     }
 
-    var roleIds = roles.ToDictionary(role => role.Name, role => role.Id, StringComparer.Ordinal);
     var membershipAccounts = ownerOnly
         ? accounts.Where(account => account.Key == "owner")
         : accounts.Where(account => account.Key is "owner" or "coordinator" or "teacher" or "student" or "guardian");
     foreach (var account in membershipAccounts)
     {
-        db.UserInstitutions.Add(new UserInstitution(
-            GetUserId(account), institutionId, account.Key == "owner" ? "Owner" : account.Role));
-        db.UserInstitutionRoles.Add(new UserInstitutionRole(
-            GetUserId(account), institutionId, roleIds[account.Role]));
+        var userId = GetUserId(account);
+        var expectedRoleId = roleIds[account.Role];
+        var membership = await db.UserInstitutions.SingleOrDefaultAsync(
+            item => item.UserId == userId && item.InstitutionId == institutionId);
+        if (membership is null)
+        {
+            db.UserInstitutions.Add(new UserInstitution(
+                userId, institutionId, account.Key == "owner" ? "Owner" : account.Role));
+        }
+
+        var assignments = await db.UserInstitutionRoles
+            .Where(item => item.UserId == userId && item.InstitutionId == institutionId)
+            .ToListAsync();
+        if (assignments.Count > 1 || (assignments.Count == 1 && assignments[0].InstitutionRoleId != expectedRoleId))
+            throw new InvalidOperationException($"The existing role assignment for {account.Email} does not match the expected demo role.");
+        if (assignments.Count == 0)
+            db.UserInstitutionRoles.Add(new UserInstitutionRole(userId, institutionId, expectedRoleId));
     }
     await db.SaveChangesAsync();
 
@@ -304,7 +339,30 @@ static async Task SeedInstitutionAsync(
     var studentAccount = accounts.Single(account => account.Key == "student");
     var teacherAccount = accounts.Single(account => account.Key == "teacher");
     var guardianAccount = accounts.Single(account => account.Key == "guardian");
-    var student = new Student(studentAccount.FirstName, studentAccount.LastName, studentAccount.Email, new DateOnly(2010, 5, 12));
+    var existingStudent = await db.Students.SingleOrDefaultAsync(item => item.Email == studentAccount.Email);
+    var existingTeacher = await db.Teachers.SingleOrDefaultAsync(item => item.Email == teacherAccount.Email);
+    var existingGuardian = await db.Guardians.SingleOrDefaultAsync(item => item.Email == guardianAccount.Email);
+    if (existingStudent is not null || existingTeacher is not null || existingGuardian is not null)
+    {
+        var completeAcademicSample = existingStudent is not null
+            && existingTeacher is not null
+            && existingGuardian is not null
+            && await db.StudentGuardians.AnyAsync(item => item.StudentId == existingStudent.Id && item.GuardianId == existingGuardian.Id)
+            && await db.InstitutionSubjects.AnyAsync()
+            && await db.AcademicPeriods.AnyAsync(item => item.Code == "TEST-2026-2027")
+            && await db.Courses.AnyAsync(item => item.Code == "TEST-MATH-01")
+            && await db.CourseSections.AnyAsync()
+            && await db.Enrollments.AnyAsync(item => item.StudentId == existingStudent.Id)
+            && await db.AttendanceSessions.AnyAsync()
+            && await db.Attendances.AnyAsync()
+            && await db.Evaluations.AnyAsync()
+            && await db.Grades.AnyAsync();
+        if (!completeAcademicSample)
+            throw new InvalidOperationException("A partial academic demo sample exists. Refusing to create duplicate records or guess how to repair it.");
+
+        Console.WriteLine("The existing academic demo sample was verified and preserved.");
+        return;
+    }    var student = new Student(studentAccount.FirstName, studentAccount.LastName, studentAccount.Email, new DateOnly(2010, 5, 12));
     var teacher = new Teacher(teacherAccount.FirstName, teacherAccount.LastName, teacherAccount.Email);
     var guardian = new Guardian(guardianAccount.FirstName, guardianAccount.LastName, guardianAccount.Email);
     db.Students.Add(student);

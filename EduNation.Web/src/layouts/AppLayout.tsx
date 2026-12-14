@@ -6,7 +6,7 @@ import { NotificationCenter } from '../features/notifications/NotificationCenter
 import { apiRequest, type InstitutionOption } from '../services/api'
 import {
   Activity, BookOpen, CalendarDays, ChevronDown, ClipboardList, FileText, GraduationCap,
-  LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Users, UserRound, Wallet, X,
+  LayoutDashboard, Menu, Search, Settings2, ShieldCheck, Users, UserRound, Wallet, X, MessageSquare, ChartNoAxesCombined,
 } from 'lucide-react'
 
 const navigation = [
@@ -24,12 +24,14 @@ const navigation = [
       { label: 'Documentos', to: '/documents', icon: FileText },
     ],
   },
-  { label: 'GESTIÓN FINANCIERA', items: [{ label: 'Finanzas', to: '/finance', icon: Wallet }] },
+  { label: 'REPORTES', items: [{ label: 'Reportes académicos', to: '/reports', icon: ChartNoAxesCombined }] },
+  { label: 'COMUNICACIÓN', items: [{ label: 'Mensajería', to: '/messages', icon: MessageSquare }] },
+  { label: 'GESTIÓN FINANCIERA', items: [{ label: 'Finanzas · Próximamente', to: '/finance', icon: Wallet }] },
   { label: 'CUENTA', items: [{ label: 'Privacidad y datos', to: '/privacy', icon: ShieldCheck }] },
 ]
 const routeNames: Record<string, string> = {
   '/': 'Panel principal', '/superadmin': 'Panel SuperAdmin', '/students': 'Estudiantes', '/teachers': 'Docentes',
-  '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/documents': 'Documentos', '/privacy': 'Privacidad y datos', '/finance': 'Finanzas',
+  '/academics': 'Académico', '/academics/schedules': 'Horarios', '/enrollments': 'Matrículas', '/attendance': 'Asistencia', '/grades': 'Calificaciones', '/documents': 'Documentos', '/reports': 'Reportes académicos', '/messages': 'Mensajería', '/privacy': 'Privacidad y datos', '/finance': 'Finanzas',
   '/institution': 'Institución', '/institution/members': 'Miembros y accesos', '/institution/roles': 'Roles y permisos',
 }
 
@@ -45,8 +47,9 @@ export function AppLayout() {
   const personalPortal = user?.institutionRole != null
     ? ['Student', 'Teacher', 'Guardian'].includes(user.institutionRole)
     : (user?.roles.some(role => ['Student', 'Teacher', 'Guardian'].includes(role)) ?? false)
+  const teacherPortal = user?.institutionRole === 'Teacher' || (!user?.institutionRole && (user?.roles.includes('Teacher') ?? false))
   const visibleNavigation = personalPortal
-    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/' || item.to === '/documents' || item.to === '/privacy') })).filter(group => group.items.length > 0)
+    ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/' || item.to === '/documents' || item.to === '/privacy' || (teacherPortal && item.to === '/messages')) })).filter(group => group.items.length > 0)
     : navigation
   const pageTitle = routeNames[location.pathname] ?? 'EduNation'
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? 'ED'

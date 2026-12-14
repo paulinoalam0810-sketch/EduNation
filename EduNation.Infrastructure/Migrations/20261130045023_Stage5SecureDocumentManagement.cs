@@ -79,7 +79,7 @@ public partial class Stage5SecureDocumentManagement : Migration
             columns: new[] { "InstitutionId", "DocumentId", "OccurredAt" });
 
         migrationBuilder.Sql("""
-            ALTER SECURITY POLICY [Security].[TenantIsolationPolicy]
+            EXEC(N'ALTER SECURITY POLICY [Security].[TenantIsolationPolicy]
                 ADD FILTER PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocuments],
                 ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocuments] AFTER INSERT,
                 ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocuments] AFTER UPDATE,
@@ -89,12 +89,10 @@ public partial class Stage5SecureDocumentManagement : Migration
                 ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocumentAccessLogs] AFTER INSERT,
                 ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocumentAccessLogs] AFTER UPDATE,
                 ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocumentAccessLogs] BEFORE UPDATE,
-                ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocumentAccessLogs] BEFORE DELETE;
-
-            GRANT SELECT, INSERT ON OBJECT::[dbo].[InstitutionDocuments] TO [edunation_app_role];
-            GRANT UPDATE ([DeletedAt], [DeletedByUserId]) ON OBJECT::[dbo].[InstitutionDocuments] TO [edunation_app_role];
-            GRANT SELECT, INSERT ON OBJECT::[dbo].[InstitutionDocumentAccessLogs] TO [edunation_app_role];
-
+                ADD BLOCK PREDICATE [Security].[fn_TenantInstitutionPredicate]([InstitutionId]) ON [dbo].[InstitutionDocumentAccessLogs] BEFORE DELETE;');
+            EXEC(N'GRANT SELECT, INSERT ON OBJECT::[dbo].[InstitutionDocuments] TO [edunation_app_role];');
+            EXEC(N'GRANT UPDATE ([DeletedAt], [DeletedByUserId]) ON OBJECT::[dbo].[InstitutionDocuments] TO [edunation_app_role];');
+            EXEC(N'GRANT SELECT, INSERT ON OBJECT::[dbo].[InstitutionDocumentAccessLogs] TO [edunation_app_role];');
             IF NOT EXISTS (SELECT 1 FROM dbo.PermissionDefinitions WHERE Code = N'documents.read')
                 INSERT INTO dbo.PermissionDefinitions(Code, Name, Category, Description)
                 VALUES (N'documents.read', N'Consultar documentos', N'Documentos', N'Consultar documentos autorizados de la institución.');

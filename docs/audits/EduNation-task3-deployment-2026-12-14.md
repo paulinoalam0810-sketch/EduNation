@@ -1,0 +1,60 @@
+# EduNation — Tarea 3: despliegue y verificación de producción
+
+Fecha: 2026-12-14
+Entorno: MonsterASP — `https://edunation.runasp.net`
+Base de datos: `db84142`
+
+## Resultado
+
+**Tarea 3 completada.** Se aplicó la migración de mensajería, se corrigió la provisión de roles para instituciones existentes y futuras, se publicó el paquete actualizado y se verificaron la aplicación, la base de datos, los permisos y los endpoints públicos.
+
+## Base de datos y migraciones
+
+- Historial de EF Core: 51 migraciones aplicadas.
+- Última migración: `20261214190000_ProvisionRolesForExistingInstitutionMemberships`.
+- Tablas de mensajería presentes: `InstitutionConversations`, `InstitutionConversationParticipants`, `InstitutionMessages`.
+- Roles del sistema provisionados en `DEFAULT` y `EDUNATION-DEMO`: Owner, Admin, Coordinator, Teacher, Student y Guardian.
+- En `EDUNATION-DEMO`, las seis membresías existentes quedaron vinculadas a su rol correspondiente; no se cambiaron los usuarios ni sus membresías.
+- Owner, Admin, Coordinator y Teacher tienen `messages.read` y `messages.send`; Student y Guardian no reciben esos permisos.
+- `Security.TenantIsolationPolicy` permanece habilitada con 195 predicados.
+
+## Despliegue MonsterASP
+
+- Paquete publicado: `EduNation-MonsterAsp-task3-role-fix-20261214.zip`.
+- ZIP cargado y extraído en `/wwwroot`; MonsterASP confirmó `Done`, 124 archivos, 87.3 MB.
+- Se activaron las opciones de sobrescritura y reinicio del application pool durante la extracción.
+- El archivo `EduNation.API.dll` y la configuración del sitio permanecen presentes en el directorio de aplicación.
+- La aplicación y la pantalla `/login` responden HTTP 200 después del despliegue.
+
+## Pruebas
+
+- Backend: 372 pruebas, 365 aprobadas, 7 omitidas, 0 fallidas.
+- Se añadió una prueba de integración que verifica los endpoints de mensajería: Owner/Admin/Coordinator/Teacher reciben acceso; Student/Guardian reciben 403.
+- Frontend: 70 pruebas aprobadas; compilación de producción correcta; lint con 0 advertencias y 0 errores.
+- Newman en producción: 4 solicitudes, 5 aserciones, 0 fallos.
+  - `/` — HTTP 200.
+  - `/api/messages` sin autenticación — HTTP 401.
+  - `/api/finance` — HTTP 404.
+  - `/api/my-finance` — HTTP 404.
+- Playwright confirmó la carga de la pantalla de inicio de sesión y los campos de acceso.
+
+## Backup
+
+- Archivo: `artifacts/db84142-production-pre-task3-20261214.bak` (10,670,080 bytes).
+- `RESTORE VERIFYONLY` en SQL Server Express confirmó: `The backup set on file 1 is valid.`
+- SQL Server mostró avisos sobre las rutas originales `D:\Services\MSSQL\Data`; para restaurar en otra instancia habrá que especificar rutas destino con `WITH MOVE`.
+
+## Alcance financiero
+
+Finanzas continúa deshabilitado y marcado como **«Próximamente»**. Los endpoints `/api/finance` y `/api/my-finance` no están publicados (HTTP 404). No se habilitó ni se amplió el módulo financiero.
+
+## Seguridad y repositorio
+
+- No se imprimieron ni incorporaron secretos al informe.
+- No se realizó commit ni push.
+- No se borraron ni sobrescribieron cambios locales preexistentes.
+- La migración de backfill no elimina roles ni asignaciones en `Down`, para evitar borrar cambios administrativos posteriores.
+
+## Alcance de la validación autenticada
+
+La correspondencia de roles y permisos se verificó directamente en producción bajo el contexto RLS de `EDUNATION-DEMO`. La respuesta HTTP esperada por rol (Owner/Admin/Coordinator/Teacher permitidos; Student/Guardian denegados) se verificó mediante la prueba de integración automatizada en el host de pruebas. No se inició sesión en las seis cuentas demo reales en producción durante esta ejecución, porque sus contraseñas/MFA no están disponibles en los secretos locales; no se generaron tokens de suplantación ni se eludió MFA.

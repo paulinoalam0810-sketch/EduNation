@@ -63,6 +63,9 @@ namespace EduNation.Infrastructure.Persistence
         public DbSet<StudentPayment> StudentPayments => Set<StudentPayment>();
         public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
         public DbSet<InstitutionNotification> InstitutionNotifications => Set<InstitutionNotification>();
+        public DbSet<InstitutionConversation> InstitutionConversations => Set<InstitutionConversation>();
+        public DbSet<InstitutionConversationParticipant> InstitutionConversationParticipants => Set<InstitutionConversationParticipant>();
+        public DbSet<InstitutionMessage> InstitutionMessages => Set<InstitutionMessage>();
         public DbSet<InstitutionDocument> InstitutionDocuments => Set<InstitutionDocument>();
         public DbSet<InstitutionDocumentAccessLog> InstitutionDocumentAccessLogs => Set<InstitutionDocumentAccessLog>();
         public DbSet<PrivacyRequest> PrivacyRequests => Set<PrivacyRequest>();
@@ -269,7 +272,8 @@ namespace EduNation.Infrastructure.Persistence
         }
 
         private static bool IsTenantScopedEntity(object entity)
-            => IsAcademicEntity(entity) || entity is InstitutionNotification or InstitutionDocument or InstitutionDocumentAccessLog;
+            => IsAcademicEntity(entity) || entity is InstitutionNotification or InstitutionDocument or InstitutionDocumentAccessLog
+                or InstitutionConversation or InstitutionConversationParticipant or InstitutionMessage;
 
         private static bool IsAcademicEntity(object entity)
             => entity is Student
@@ -364,6 +368,9 @@ namespace EduNation.Infrastructure.Persistence
             ApplyInstitutionQueryFilter<StudentPayment>(modelBuilder);
             ApplyInstitutionQueryFilter<PaymentAllocation>(modelBuilder);
             ApplyInstitutionQueryFilter<InstitutionNotification>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionConversation>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionConversationParticipant>(modelBuilder);
+            ApplyInstitutionQueryFilter<InstitutionMessage>(modelBuilder);
             ApplyInstitutionQueryFilter<InstitutionDocument>(modelBuilder);
             ApplyInstitutionQueryFilter<InstitutionDocumentAccessLog>(modelBuilder);
             ApplyInstitutionQueryFilter<PrivacyRequest>(modelBuilder);

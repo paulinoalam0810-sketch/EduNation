@@ -8,6 +8,8 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $seederProject = Join-Path $repositoryRoot 'tools\EduNation.TestDataSeeder\EduNation.TestDataSeeder.csproj'
 $webDirectory = Join-Path $repositoryRoot 'EduNation.Web'
 $institutionId = 'd1000000-0000-4000-8000-000000000001'
+$databaseName = if ([string]::IsNullOrWhiteSpace($env:EDUNATION_TEST_DATABASE)) { 'EduNation' } else { $env:EDUNATION_TEST_DATABASE }
+if ($databaseName -notin @('EduNation', 'EduNationE2E')) { throw 'Unsupported local E2E database name.' }
 $promoted = $false
 $testExitCode = 1
 $cleanupExitCode = 0
@@ -44,7 +46,7 @@ UPDATE dbo.UserInstitutions SET Role = N'$targetRole'
 WHERE UserId = @userId AND InstitutionId = '$institutionId';
 COMMIT TRANSACTION;
 "@
-    & sqlcmd -S "ALAM-PC\SQLEXPRESS" -d EduNation -E -b -Q $sql
+    & sqlcmd -S "ALAM-PC\SQLEXPRESS" -d $databaseName -E -b -Q $sql
     if ($LASTEXITCODE -ne 0) {
         throw "Could not temporarily change the demo membership from $expectedRole to $targetRole."
     }

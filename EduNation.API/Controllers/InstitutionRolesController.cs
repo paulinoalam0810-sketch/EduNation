@@ -22,7 +22,9 @@ public sealed class InstitutionRolesController : ControllerBase
         "audit.read",
         "documents.read",
         "documents.manage",
-        "privacy.manage"
+        "privacy.manage",
+        "messages.read",
+        "messages.send"
     ];
 
     private static readonly HashSet<string> LearnerRestrictedPermissions = new(StringComparer.Ordinal)
@@ -34,7 +36,7 @@ public sealed class InstitutionRolesController : ControllerBase
         "finance.settings.manage", "finance.charges.manage", "finance.payments.record",
         "finance.adjustments.approve", "institution.settings.manage", "institution.members.read",
         "institution.members.manage", "roles.read", "roles.manage", "audit.read",
-        "documents.read", "documents.manage", "privacy.manage"
+        "documents.read", "documents.manage", "privacy.manage", "messages.read", "messages.send"
     };
 
     private static readonly HashSet<string> TeacherRestrictedPermissions = new(StringComparer.Ordinal)

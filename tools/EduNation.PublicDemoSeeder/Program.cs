@@ -64,6 +64,15 @@ Console.WriteLine("Institutions to add: 1 Demo Academy institution (the existing
 Console.WriteLine("Accounts to add: 7; synthetic emails use the reserved .test domain.");
 Console.WriteLine("");
 Console.WriteLine("Profiles only: teacher, student and guardian. No sample courses, enrollments, attendance, grades or visitor account.");
+
+// Validate the exact supplied credentials even during dry-run. Opening a connection is read-only;
+// this catches authentication problems before the user attempts the transactional provisioning.
+await using (var validationConnection = new SqlConnection(connectionString))
+{
+    await validationConnection.OpenAsync();
+    Console.WriteLine("SQL CONNECTION VALIDATED. No database changes were made.");
+}
+
 if (!apply)
 {
     Console.WriteLine("DRY RUN ONLY. No database changes were made. Re-run with --apply to create this data.");
@@ -84,6 +93,23 @@ if (accountPasswords.Count != accounts.Length
 var userIds = new Dictionary<string, string>(StringComparer.Ordinal);
 await using var sharedConnection = new SqlConnection(connectionString);
 await sharedConnection.OpenAsync();
+
+// The seeder keeps one SQL connection and one transaction across its EF scopes.
+// Set the tenant session explicitly before the transaction: EF's connection-open
+// interceptor does not run when a connection is already open. RLS also protects
+// AuditLogs, including the audit entry generated when the Demo institution is created.
+await using (var sessionContextCommand = sharedConnection.CreateCommand())
+{
+    sessionContextCommand.CommandText = """
+        EXEC sys.sp_set_session_context
+            @key = N'InstitutionId',
+            @value = @institutionId,
+            @read_only = 1;
+        """;
+    sessionContextCommand.Parameters.Add(new SqlParameter("@institutionId", institutionAId));
+    await sessionContextCommand.ExecuteNonQueryAsync();
+}
+
 await using var sharedTransaction = (SqlTransaction)await sharedConnection.BeginTransactionAsync();
 await using (var globalProvider = CreateProvider(sharedConnection, sharedTransaction, null))
 await using (var globalScope = globalProvider.CreateAsyncScope())

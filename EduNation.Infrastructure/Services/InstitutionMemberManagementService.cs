@@ -47,7 +47,7 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
         Guid institutionId, string actingUserId, string userId, IReadOnlyCollection<Guid> roleIds,
         bool isSuperAdmin, CancellationToken cancellationToken)
     {
-        if (roleIds is null || roleIds.Count == 0)
+        if (roleIds is null || roleIds.Count != 1)
             return MemberManagementStatus.InvalidRoles;
 
         await using var transaction = await _db.Database.BeginTransactionAsync(
@@ -77,6 +77,15 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
             select role.Id).AnyAsync(cancellationToken);
         var willBeOwner = roles.Any(role => role.NormalizedName == "OWNER");
         var willBeAdmin = roles.Any(role => role.NormalizedName == "ADMIN");
+        if (willBeOwner && !currentlyOwner)
+        {
+            var previousRoleId = current.Select(item => (Guid?)item.InstitutionRoleId).FirstOrDefault();
+            membership.SetPreviousRoleId(previousRoleId);
+        }
+        else if (!willBeOwner)
+        {
+            membership.SetPreviousRoleId(null);
+        }
         if ((willBeOwner || willBeAdmin)
             && !string.Equals(membership.AccountType, "Staff", StringComparison.OrdinalIgnoreCase))
             return MemberManagementStatus.RestrictedAccountType;
@@ -150,46 +159,43 @@ public sealed class InstitutionMemberManagementService : IInstitutionMemberManag
         if (!string.Equals(targetMembership.AccountType, "Staff", StringComparison.OrdinalIgnoreCase))
             return MemberManagementStatus.InvalidOwnershipTransfer;
 
-        var targetOwnerAssignment = await _db.UserInstitutionRoles.AnyAsync(
-            item => item.UserId == targetUserId && item.InstitutionId == institutionId
-                && item.InstitutionRoleId == ownerRole.Id,
-            cancellationToken);
-
-        if (!targetOwnerAssignment)
-            _db.UserInstitutionRoles.Add(new UserInstitutionRole(targetUserId, institutionId, ownerRole.Id));
-
-        _db.UserInstitutionRoles.Remove(actingOwnerAssignment);
+        // Keep exactly one active role while remembering the role to restore when ownership is transferred away.
+        var targetAssignments = await _db.UserInstitutionRoles
+            .Where(item => item.UserId == targetUserId && item.InstitutionId == institutionId)
+            .ToListAsync(cancellationToken);
+        if (!targetAssignments.Any(item => item.InstitutionRoleId == ownerRole.Id))
+        {
+            var targetPreviousAssignment = targetAssignments.FirstOrDefault();
+            targetMembership.SetPreviousRoleId(targetPreviousAssignment?.InstitutionRoleId);
+        }
+        _db.UserInstitutionRoles.RemoveRange(targetAssignments);
+        _db.UserInstitutionRoles.Add(new UserInstitutionRole(targetUserId, institutionId, ownerRole.Id));
 
         var actingAssignments = await _db.UserInstitutionRoles
-            .Where(item => item.UserId == actingUserId && item.InstitutionId == institutionId
-                && item.InstitutionRoleId != ownerRole.Id)
+            .Where(item => item.UserId == actingUserId && item.InstitutionId == institutionId)
             .ToListAsync(cancellationToken);
-        if (actingAssignments.Count == 0)
-        {
-            var adminRole = await _db.InstitutionRoles.SingleOrDefaultAsync(
-                role => role.InstitutionId == institutionId && role.NormalizedName == "ADMIN" && role.IsActive,
-                cancellationToken);
-            if (adminRole is null) return MemberManagementStatus.InvalidRoles;
-            _db.UserInstitutionRoles.Add(new UserInstitutionRole(actingUserId, institutionId, adminRole.Id));
-            actingMembership.ChangeLegacyRole(adminRole.Name);
-        }
-        else
-        {
-            var remainingRoleIds = actingAssignments.Select(item => item.InstitutionRoleId).ToHashSet();
-            var remainingRoles = await _db.InstitutionRoles
-                .Where(role => remainingRoleIds.Contains(role.Id))
-                .ToListAsync(cancellationToken);
-            var primaryRole = remainingRoles.FirstOrDefault(role => role.NormalizedName == "ADMIN")
-                ?? remainingRoles.FirstOrDefault(role => role.NormalizedName == "COORDINATOR")
-                ?? remainingRoles.First();
-            actingMembership.ChangeLegacyRole(primaryRole.Name);
-        }
+        _db.UserInstitutionRoles.RemoveRange(actingAssignments);
 
+        var restoredRole = actingMembership.PreviousRoleId.HasValue
+            ? await _db.InstitutionRoles.SingleOrDefaultAsync(
+                role => role.InstitutionId == institutionId
+                    && role.Id == actingMembership.PreviousRoleId.Value
+                    && role.NormalizedName != "OWNER"
+                    && role.IsActive,
+                cancellationToken)
+            : null;
+        var actingRole = restoredRole ?? await _db.InstitutionRoles.SingleOrDefaultAsync(
+            role => role.InstitutionId == institutionId && role.NormalizedName == "ADMIN" && role.IsActive,
+            cancellationToken);
+        if (actingRole is null) return MemberManagementStatus.InvalidRoles;
+
+        actingMembership.SetPreviousRoleId(null);
+        _db.UserInstitutionRoles.Add(new UserInstitutionRole(actingUserId, institutionId, actingRole.Id));
+        actingMembership.ChangeLegacyRole(actingRole.Name);
         targetMembership.ChangeLegacyRole(ownerRole.Name);
         await _db.SaveChangesAsync(cancellationToken);
         await InvalidateSessionsAsync(actingUserId, cancellationToken);
-        if (!targetOwnerAssignment)
-            await InvalidateSessionsAsync(targetUserId, cancellationToken);
+        await InvalidateSessionsAsync(targetUserId, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return MemberManagementStatus.Success;

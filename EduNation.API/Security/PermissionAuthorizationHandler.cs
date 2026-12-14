@@ -55,7 +55,7 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
             return;
 
         if (accountType.Equals("Teacher", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(requirement.PermissionCode, "courses.read", StringComparison.Ordinal))
+            && requirement.PermissionCode is not ("courses.read" or "messages.read" or "messages.send"))
             return;
         if (requirement.PermissionCode == "institution.settings.manage")
         {
