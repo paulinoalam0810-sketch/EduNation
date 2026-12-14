@@ -17,16 +17,16 @@ Fecha: 2026-12-14
 - Se añadieron contratos de aplicación, servicio de persistencia y endpoints API.
 - Bandeja de conversaciones, detalle, envío de mensajes y marcado de lectura.
 - Solo permite iniciar conversaciones con miembros activos de la institución.
-- Límite de 20 participantes, asunto de 160 caracteres y mensajes de 5,000 caracteres.
-- Docentes pueden comunicarse con personal institucional y otros docentes; no con estudiantes ni tutores.
+- Límite de 20 participantes en total (remitente incluido; 1–19 destinatarios), asunto de 160 caracteres y cuerpo de 5,000 caracteres.
+- Docentes pueden comunicarse con miembros de tipo `Staff` y `Teacher`; el servicio impide agregar estudiantes o tutores como destinatarios. El límite es de 20 participantes en total (remitente incluido), por lo que se aceptan entre 1 y 19 destinatarios.
 - Estudiantes y tutores no tienen acceso al módulo de mensajería.
 - El envío genera notificaciones internas a los demás participantes.
 - Se añadió migración 20261214161540_AddInstitutionMessaging, con permisos messages.read/messages.send y 15 predicados RLS (cinco por tabla).
 
 ### Módulo financiero
 - La interfaz financiera muestra exclusivamente el estado «Próximamente».
-- Las rutas API /api/finance y /api/my-finance quedan deshabilitadas por defecto fuera del entorno Testing.
-- Se puede habilitar en una etapa futura mediante Features:FinanceEnabled=true.
+- Las rutas API `/api/finance` y `/api/my-finance` se deshabilitan por defecto en todos los entornos excepto `Testing`: el código calcula `Features:FinanceEnabled` y, si no se configura, solo lo habilita automáticamente en `Testing`.
+- Una configuración explícita `Features:FinanceEnabled=true` prevalece en cualquier entorno; por eso debe permanecer sin establecer o en `false` en Demo/Production mientras Finanzas siga fuera del alcance.
 - No se eliminaron datos, entidades ni lógica financiera existentes.
 
 ## Validación realizada
