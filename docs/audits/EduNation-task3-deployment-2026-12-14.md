@@ -53,7 +53,7 @@ Finanzas continúa deshabilitado y marcado como **«Próximamente»**. Los endpo
 - No se imprimieron ni incorporaron secretos al informe.
 - Los cambios de las tareas 1, 2 y 3 se publicaron en GitHub en la rama `main` mediante el commit `cd962ff0f819bbffd6bfc341e5d3e91ba10b0d4a` (`feat: complete messaging reports and production role provisioning`).
 - En esa sincronización, `main` quedó alineada con el repositorio local y el árbol de trabajo quedó limpio.
-- Se excluyeron archivos auxiliares de sesión local de Brave/Playwright, capturas temporales y secretos; no se versionó el backup de producción.
+- Se excluyeron archivos auxiliares de sesión local de Brave/Playwright, capturas temporales y secretos; no se versionó el backup de la base alojada.
 - La migración de backfill no elimina roles ni asignaciones en `Down`, para evitar borrar cambios administrativos posteriores.
 
 ## Clasificación del entorno y límites del hosting
@@ -62,4 +62,4 @@ La guía operativa `docs/deployment/monsterasp-demo.md` identifica el plan Monst
 
 ## Alcance y límites de la validación autenticada
 
-La correspondencia de roles y permisos se verificó directamente en producción bajo el contexto RLS de `EDUNATION-DEMO`. La respuesta HTTP esperada por rol (Owner/Admin/Coordinator/Teacher permitidos; Student/Guardian denegados) se verificó mediante la prueba de integración automatizada en el host de pruebas. No se inició sesión en las seis cuentas demo reales en producción durante esta ejecución, porque sus contraseñas/MFA no están disponibles en los secretos locales; no se generaron tokens de suplantación ni se eludió MFA.
+La correspondencia de roles y permisos se verificó directamente en la base alojada bajo el contexto RLS de `EDUNATION-DEMO`. La respuesta HTTP esperada por rol (Owner/Admin/Coordinator/Teacher permitidos; Student/Guardian denegados) se verificó mediante la prueba de integración automatizada en el host de pruebas. No se inició sesión en las seis cuentas demo reales del sitio alojado durante esta ejecución, porque sus contraseñas/MFA no están disponibles en los secretos locales; no se generaron tokens de suplantación ni se eludió MFA.
