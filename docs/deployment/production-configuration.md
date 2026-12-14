@@ -1,6 +1,6 @@
 # Production configuration
 
-EduNation uses separate configuration for Development and Production.
+EduNation uses separate configuration for Development, Demo and Production. This document describes the stricter Production configuration. The public MonsterASP Free deployment is documented separately in [monsterasp-demo.md](monsterasp-demo.md) and must remain a synthetic-data demonstration, not a production workload.
 
 ## Development
 
@@ -22,6 +22,7 @@ Required settings:
 | `Jwt__Issuer` | Exact issuer used by issued access tokens. |
 | `Jwt__Audience` | Exact audience used by issued access tokens. |
 | `AllowedHosts` | Explicit semicolon-separated host allowlist; never use `*`. |
+| `Features__FinanceEnabled` (optional) | Leave unset or set to `false` while Finance is out of scope. The application defaults this feature to enabled only in `Testing`; an explicit `true` overrides that default in any environment, including Production. Do not set it to `true` without a separately approved release.
 | `App__PublicBaseUrl` | Public HTTPS base URL, without a trailing slash where possible. |
 | `DataProtection__KeysPath` | Absolute, persistent path outside the application directory, shared by all API instances that must decrypt the same protected payloads. |
 | `DataProtection__CertificateThumbprint` | Thumbprint of a certificate with an accessible private key in the service account's Current User\My certificate store. |
