@@ -28,11 +28,11 @@ This checklist tracks the remaining production-readiness work for the existing E
 ## 3. Database and release migrations
 
 - [ ] Provision a production SQL Server/Azure SQL database with encryption in transit and certificate validation enabled.
-- [ ] Take and verify a pre-deployment backup.
-- [ ] Review generated EF Core migrations and SQL security-policy changes.
-- [ ] Apply migrations through a controlled deployment step; never run schema migrations automatically during API startup.
+- [x] Take and verify a pre-deployment backup (backup taken before Task 3; `RESTORE VERIFYONLY` passed. A full isolated restore drill remains pending).
+- [x] Review and apply the release migrations recorded in the Task 3 audit; continue reviewing every future migration before release.
+- [x] Apply the audited migrations through a controlled deployment step; never run schema migrations automatically during API startup.
 - [ ] Run the least-privilege SQL principal configuration and verification.
-- [ ] Confirm SQL Server Row-Level Security, session context, tenant isolation and cross-tenant write blocking.
+- [x] Confirm production `Security.TenantIsolationPolicy` is enabled (195 predicates) and inspect tenant isolation configuration. (A complete authenticated cross-tenant acceptance test remains pending).
 - [ ] Run the complete backend test suite against a disposable SQL Server before release.
 - [ ] Prepare and test a rollback/forward-fix procedure for application and schema changes.
 
@@ -76,4 +76,12 @@ The current PC backup tasks are development safeguards. They depend on an intera
 
 ## Current boundary
 
-EduNation is currently deployed at https://edunation.runasp.net. On 2026-12-03, the public homepage, /health/live and /health/ready returned HTTP 200; unauthenticated /api/auth/me and /api/students returned the expected HTTP 401. These checks confirm availability, not full functional or security acceptance. The production migration history and schema have not yet been directly inspected. Before declaring full go-live readiness, verify migration history and schema using a dedicated migration/read-only identity, confirm production role flows, and complete backup/restore, Data Protection recovery, operational monitoring, privacy/legal review and independent security testing. Do not apply migrations or deploy releases until the production backup is verified and the release is explicitly approved.
+EduNation is deployed at https://edunation.runasp.net. The status below supersedes the earlier snapshot dated 2026-12-03:
+
+- On 2026-12-14, production database migration history and schema were inspected. The deployment has 51 EF Core migrations applied, ending with `20261214190000_ProvisionRolesForExistingInstitutionMemberships`.
+- The production `Security.TenantIsolationPolicy` was confirmed enabled with 195 predicates. This structural verification does not replace exhaustive authenticated cross-tenant acceptance tests.
+- A pre-Task-3 production backup was downloaded. SQL Server `RESTORE VERIFYONLY` reported that the backup set is valid; a full restore into an isolated database has not yet been demonstrated.
+- The production package was deployed to MonsterASP. The homepage and login page returned HTTP 200; Newman smoke checks confirmed unauthenticated `/api/messages` returns 401 and the finance routes return 404.
+- The role/permission assignments were inspected in production, but the six real demo accounts were not authenticated during this run. Complete live acceptance for Owner, Admin, Coordinator, Teacher, Student and Guardian remains pending.
+
+The unchecked items above remain outstanding unless explicitly marked complete. In particular, separate staging, full restore and Data Protection recovery drills, authenticated role-by-role acceptance, operational monitoring, privacy/legal review and independent security testing are not certified by the deployment smoke tests.
