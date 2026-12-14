@@ -18,8 +18,8 @@ Este índice organiza la documentación técnica y operativa del repositorio. El
 ## Estado funcional de la entrega
 
 - **Disponible:** gestión académica multiinstitución, identidad y acceso por roles/permisos, horarios, autoservicio académico, reportes académicos y mensajería institucional.
-- **Finanzas:** marcado como «Próximamente» y deshabilitado en producción. Los endpoints financieros responden HTTP 404 en el entorno alojado auditado.
-- **Validación:** las auditorías distinguen pruebas locales, automatizadas y verificaciones directas en producción. Una respuesta HTTP 200 de la aplicación no sustituye pruebas autenticadas completas para cada rol.
+- **Finanzas:** marcado como «Próximamente» y deshabilitado en el entorno alojado auditado. El código permite habilitarlo con `Features:FinanceEnabled=true`, por lo que esa configuración debe permanecer ausente o en `false`.
+- **Validación:** las auditorías distinguen pruebas locales, automatizadas y verificaciones directas en el entorno alojado. Una respuesta HTTP 200 de la aplicación no sustituye pruebas autenticadas completas para cada rol.
 
 ## Historial y trazabilidad
 
