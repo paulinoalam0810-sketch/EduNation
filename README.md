@@ -16,7 +16,7 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 - Arquitectura multiinstitución con aislamiento por `InstitutionId`, filtros globales de EF Core y SQL Server Row-Level Security.
 - Integridad referencial entre instituciones mediante claves y relaciones compuestas.
 - Identidad global con ASP.NET Core Identity y correo único global.
-- Membresías de usuarios en varias instituciones, con múltiples roles por institución.
+- Membresías de usuarios en varias instituciones; cada usuario mantiene un único rol por institución. Owner es un rol exclusivo y no se combina con Admin.
 - Roles iniciales: Owner, Admin, Coordinator, Teacher, Student y Guardian.
 - Catálogo de permisos y autorización validada en el backend.
 - Invitaciones de un solo uso, con expiración, revocación y aceptación segura.
