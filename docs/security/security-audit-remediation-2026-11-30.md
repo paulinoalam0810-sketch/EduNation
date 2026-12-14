@@ -1,5 +1,8 @@
 # EduNation — Security audit and remediation
 
+> **Nota histórica:** este informe documenta remediaciones y pruebas locales del 30-11-2026. No acredita el estado actual del hosting ni sustituye las auditorías posteriores de despliegue y preparación para producción. Consulta [la auditoría de la Tarea 3](../audits/EduNation-task3-deployment-2026-12-14.md) y la [lista de preparación](../deployment/production-readiness-checklist.md) para el estado vigente.
+
+
 **Date:** 2026-11-30
 **Scope:** Development repository and local SQL Server database `EduNation`.
 
