@@ -36,9 +36,12 @@ Fecha: 2026-12-14
 - Frontend: npm run build — compilación correcta.
 - Frontend: npm run lint — 0 advertencias, 0 errores.
 
-## Pendiente para Tarea 3
-- La migración de mensajería se generó, pero NO se aplicó a la base de datos de producción. También se generó el script de despliegue en artifacts/task2-messaging-production.sql.
-- EF CLI local reportó versión 10.0.14 frente al runtime 10.0.16; alinear las herramientas o confirmar compatibilidad antes de ejecutar la migración en producción.
-- La Tarea 3 debe desplegar y verificar esta migración, revisar la configuración de Features:FinanceEnabled en producción y realizar pruebas de aceptación autenticadas de Owner/Admin/Coordinator/Teacher.
-- Las siete pruebas SQL Server de integración ya no quedan omitidas: se configuraron las cadenas de conexión de prueba para SQL Server Express y se ejecutaron correctamente (7/7).
-- No se hizo commit ni push. Se conservaron los cambios locales que ya existían antes de esta tarea.
+## Cierre y continuidad
+- La Tarea 3 aplicó la migración de mensajería en producción, desplegó la aplicación y verificó los endpoints públicos; el resultado se documenta en [la auditoría de la Tarea 3](./EduNation-task3-deployment-2026-12-14.md).
+- La migración adicional `20261214190000_ProvisionRolesForExistingInstitutionMemberships` provisionó roles para membresías existentes.
+- El estado financiero permanece deliberadamente fuera del alcance funcional de esta entrega: la interfaz muestra «Próximamente» y las rutas financieras están deshabilitadas en producción.
+- La validación de esta auditoría corresponde al cierre de la Tarea 2. Los resultados de despliegue y producción se detallan por separado en la auditoría de la Tarea 3.
+
+## Trazabilidad del repositorio
+- Los cambios de las tareas 1, 2 y 3 quedaron sincronizados en `main` mediante el commit `cd962ff0f819bbffd6bfc341e5d3e91ba10b0d4a` (`feat: complete messaging reports and production role provisioning`).
+- Esta auditoría conserva el resultado de las pruebas ejecutadas al cerrar la Tarea 2; no debe interpretarse como el resultado de la última ejecución global.
