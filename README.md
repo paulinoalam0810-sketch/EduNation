@@ -255,7 +255,7 @@ La plataforma incluye conversaciones internas por institución, con participante
 
 ## Finanzas
 
-**Estado de esta entrega: Próximamente / deshabilitado en producción.** El módulo financiero no forma parte del alcance habilitado actualmente. Las rutas `/api/finance` y `/api/my-finance` permanecen deshabilitadas y responden HTTP 404 en producción. No habilitar `Features:FinanceEnabled` sin una decisión explícita y una validación específica. Los requisitos de negocio financieros documentados en etapas anteriores no deben interpretarse como funcionalidades disponibles en esta versión.
+**Estado de esta entrega: Próximamente / deshabilitado en el entorno alojado auditado.** El módulo financiero no forma parte del alcance habilitado actualmente. Las rutas `/api/finance` y `/api/my-finance` respondieron HTTP 404 en las verificaciones de ese despliegue. El código las deshabilita por defecto fuera de `Testing`, pero una configuración explícita `Features:FinanceEnabled=true` puede habilitarlas en cualquier entorno; mantenerla sin establecer o en `false` hasta una decisión y validación específicas. Los requisitos financieros de etapas anteriores no representan funcionalidades disponibles en esta versión.
 
 ## Estado de despliegue y verificación
 
