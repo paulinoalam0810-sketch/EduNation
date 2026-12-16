@@ -1,6 +1,6 @@
 # Documentación de EduNation
 
-Este índice organiza la documentación técnica y operativa del repositorio. El estado publicado corresponde a la entrega desplegada el 14 de diciembre de 2026. Para el estado vigente, prioriza la lista de preparación y la auditoría de la Tarea 3; los documentos históricos conservan el contexto de sus fechas.
+Este índice organiza la documentación técnica y operativa del repositorio. El estado vigente corresponde al cierre y despliegue verificados el 16 de diciembre de 2026. Las auditorías anteriores conservan el contexto histórico de sus fechas. Para el estado vigente, prioriza la lista de preparación y la auditoría de la Tarea 3; los documentos históricos conservan el contexto de sus fechas.
 
 ## Guías principales
 
@@ -13,7 +13,8 @@ Este índice organiza la documentación técnica y operativa del repositorio. El
 ## Auditorías de implementación
 
 - [Tarea 2 — reportes académicos y mensajería](audits/EduNation-task2-implementation-2026-12-14.md): alcance, reglas funcionales y validación de los módulos entregados.
-- [Tarea 3 — despliegue y verificación](audits/EduNation-task3-deployment-2026-12-14.md): migraciones aplicadas, provisión de roles, RLS, publicación en MonsterASP, pruebas y límites de la validación.
+- [Cierre final de la Tarea 3 — 16/12/2026](audits/EduNation-task3-final-2026-12-16.md): despliegue actual, backup verificado, Newman, suites automatizadas, límites de seguridad y estado final.
+- [Auditoría histórica de despliegue de la Tarea 3 — 14/12/2026](audits/EduNation-task3-deployment-2026-12-14.md): contexto de la publicación anterior.
 
 ## Estado funcional de la entrega
 
@@ -23,4 +24,4 @@ Este índice organiza la documentación técnica y operativa del repositorio. El
 
 ## Historial y trazabilidad
 
-Las auditorías conservan los resultados de cada etapa. Para el estado final del despliegue alojado y del repositorio, consulta primero la [auditoría de la Tarea 3](audits/EduNation-task3-deployment-2026-12-14.md).
+Las auditorías conservan los resultados de cada etapa. Para el estado final del despliegue alojado y del repositorio, consulta primero el [cierre final de la Tarea 3](audits/EduNation-task3-final-2026-12-16.md).

@@ -375,3 +375,6 @@ EduNation.Web/.monsterasp-session.mjs
 EduNation.Web/artifacts-playwright-prod.mjs
 EduNation.Web/task3-playwright-login.mjs
 /edunation-login-check.png
+
+# Local-only MonsterASP inspection helper
+EduNation.Web/.inspect-monsterasp.mjs

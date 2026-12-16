@@ -6,7 +6,8 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 
 - [Índice de documentación](docs/README.md): arquitectura, configuración, operación, auditorías y estado del proyecto.
 - [Auditoría de la Tarea 2](docs/audits/EduNation-task2-implementation-2026-12-14.md).
-- [Auditoría de despliegue de la Tarea 3](docs/audits/EduNation-task3-deployment-2026-12-14.md).
+- [Cierre final de la Tarea 3 — 16/12/2026](docs/audits/EduNation-task3-final-2026-12-16.md).
+- [Auditoría histórica de despliegue de la Tarea 3 — 14/12/2026](docs/audits/EduNation-task3-deployment-2026-12-14.md).
 - [Configuración de producción](docs/deployment/production-configuration.md).
 - [Lista de preparación para producción](docs/deployment/production-readiness-checklist.md).
 
@@ -34,11 +35,14 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 | `EduNation.Application` | Casos de uso, contratos y abstracciones. |
 | `EduNation.Infrastructure` | EF Core, SQL Server, repositorios, configuraciones y migraciones. |
 | `EduNation.API` | Endpoints, autenticación, autorización, tenancy y configuración. |
+| `EduNation.Web` | Interfaz web construida con React y TypeScript. |
 | `EduNation.Application.Tests` | Pruebas unitarias y de integración. |
 
 ## Tecnologías
 
-- C# y .NET 10.
+- Frontend: React 19, TypeScript, Vite, React Router y TanStack Query.
+- Pruebas frontend: Vitest y Playwright con Brave.
+- Backend: C# y .NET 10.
 - ASP.NET Core Web API.
 - ASP.NET Core Identity.
 - Entity Framework Core 10.
