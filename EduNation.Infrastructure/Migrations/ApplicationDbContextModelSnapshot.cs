@@ -1899,7 +1899,8 @@ namespace EduNation.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("InstitutionId", "Email")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
 
                     b.ToTable("Teachers", (string)null);
                 });

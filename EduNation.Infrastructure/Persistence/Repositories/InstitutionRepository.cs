@@ -20,9 +20,9 @@ public sealed class InstitutionRepository : IInstitutionRepository
         Guid? institutionId,
         CancellationToken cancellationToken)
     {
-        var query = _db.Institutions.AsNoTracking().Where(item => item.IsActive);
+        var query = institutionId.HasValue ? _db.Institutions.AsNoTracking() : _db.Institutions.IgnoreQueryFilters().AsNoTracking();
         if (institutionId.HasValue)
-            query = query.Where(item => item.Id == institutionId.Value);
+            query = query.Where(item => item.Id == institutionId.Value && item.IsActive);
 
         return await query.OrderBy(item => item.Name).ToListAsync(cancellationToken);
     }
@@ -48,6 +48,37 @@ public sealed class InstitutionRepository : IInstitutionRepository
         return institution;
     }
 
+    public async Task<Institution?> UpdateGlobalAsync(
+        Guid institutionId, string name, string actorUserId, string reason, CancellationToken cancellationToken)
+    {
+        var institution = await _db.Institutions.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(item => item.Id == institutionId, cancellationToken);
+        if (institution is null || !institution.IsActive) return null;
+
+        institution.UpdateProfile(name, institution.ContactEmail, institution.Phone, institution.Website,
+            institution.Address, institution.City, institution.Province, institution.Country);
+        _db.SuperAdminAuditLogs.Add(new SuperAdminAuditLog(
+            actorUserId, institution.Id, "InstitutionUpdated", reason));
+        await _db.SaveChangesAsync(cancellationToken);
+        return institution;
+    }
+
+    public async Task<bool> DeactivateGlobalAsync(
+        Guid institutionId, string actorUserId, string reason, CancellationToken cancellationToken)
+    {
+        var institution = await _db.Institutions.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(item => item.Id == institutionId, cancellationToken);
+        if (institution is null) return false;
+        if (string.Equals(institution.Code, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The Default Institution cannot be deactivated.");
+        if (!institution.IsActive) return true;
+
+        institution.Deactivate();
+        _db.SuperAdminAuditLogs.Add(new SuperAdminAuditLog(
+            actorUserId, institution.Id, "InstitutionDeactivated", reason));
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
     public async Task<IReadOnlyList<InstitutionMemberSummary>?> GetUsersAsync(
         Guid institutionId,
         CancellationToken cancellationToken)

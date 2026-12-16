@@ -81,6 +81,28 @@ namespace EduNation.Application.Tests.Integration
         }
 
         [Fact]
+        public async Task CreateTeacher_ShouldAllowReusingEmailAfterPreviousTeacherIsDeactivated()
+        {
+            var email = $"reusable-{Guid.NewGuid():N}@example.com";
+            var first = await CreateTeacherAsync("First", "Teacher", email);
+
+            var deactivateResponse = await _client.DeleteAsync($"/api/teachers/{first.Id}");
+            Assert.Equal(HttpStatusCode.NoContent, deactivateResponse.StatusCode);
+
+            var secondResponse = await _client.PostAsJsonAsync("/api/teachers", new TeacherRequest
+            {
+                FirstName = "Second",
+                LastName = "Teacher",
+                Email = email
+            });
+
+            Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
+            var second = await secondResponse.Content.ReadFromJsonAsync<TeacherResponse>();
+            Assert.NotNull(second);
+            Assert.NotEqual(first.Id, second.Id);
+            Assert.Equal(email, second.Email);
+        }
+        [Fact]
         public async Task CreateTeacher_ShouldReturnBadRequest_WhenInputIsInvalid()
         {
             var response = await _client.PostAsJsonAsync("/api/teachers", new TeacherRequest

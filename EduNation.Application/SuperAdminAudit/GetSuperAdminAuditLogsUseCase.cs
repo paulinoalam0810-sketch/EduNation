@@ -1,4 +1,4 @@
-﻿using EduNation.Application.Abstractions.Persistence;
+using EduNation.Application.Abstractions.Persistence;
 
 namespace EduNation.Application.SuperAdminAudit;
 
@@ -14,4 +14,7 @@ public sealed class GetSuperAdminAuditLogsUseCase
         pageSize = Math.Clamp(pageSize, 1, 100);
         return _repository.GetPageAsync(page, pageSize, cancellationToken);
     }
+
+    public Task<IReadOnlyList<SuperAdminAccessGrantItem>> GetAccessGrantsAsync(CancellationToken cancellationToken)
+        => _repository.GetAccessGrantsAsync(cancellationToken);
 }

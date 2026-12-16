@@ -66,6 +66,7 @@ if (resetDemoMfa)
     var administrativeDemoEmails = new[]
     {
         "owner@edunation.test",
+        "admin@edunation.test",
         "coordinator@edunation.test",
         "superadmin@edunation.test"
     };
@@ -82,8 +83,8 @@ if (resetDemoMfa)
             throw new InvalidOperationException($"Could not rotate the authenticator key for {email}: {string.Join(", ", keyResult.Errors.Select(error => error.Code))}");
     }
 
-    Console.WriteLine("MFA reset completed for owner@edunation.test, coordinator@edunation.test and superadmin@edunation.test.");
-    Console.WriteLine("Only the three exact local .test demo accounts were changed; no migrations, memberships or other users were modified.");
+    Console.WriteLine("MFA reset completed for the four local administrative demo accounts.");
+    Console.WriteLine("Only the four exact local .test demo accounts were changed; no migrations, memberships or other users were modified.");
     return;
 }
 
@@ -92,6 +93,7 @@ var institutionBId = Guid.Parse("d1000000-0000-4000-8000-000000000002");
 var accounts = new[]
 {
     new TestAccount("owner", "owner@edunation.test", "Owner", "Ana", "Administradora"),
+    new TestAccount("admin", "admin@edunation.test", "Admin", "Andrea", "Administradora"),
     new TestAccount("coordinator", "coordinator@edunation.test", "Coordinator", "Carlos", "Coordinador"),
     new TestAccount("teacher", "teacher@edunation.test", "Teacher", "Laura", "Docente"),
     new TestAccount("student", "student@edunation.test", "Student", "Mateo", "Estudiante"),
@@ -103,7 +105,7 @@ Console.WriteLine("EduNation test data setup");
 Console.WriteLine($"Target: {sql.DataSource} / {sql.InitialCatalog}");
 Console.WriteLine("No migrations, email delivery, or existing-record updates are performed.");
 Console.WriteLine("Institutions to add: 2 demo institutions (the existing Default Institution is preserved).");
-Console.WriteLine("Accounts to add: 6; synthetic emails use the reserved .test domain.");
+Console.WriteLine("Accounts to add: 7; synthetic emails use the reserved .test domain.");
 Console.WriteLine("Academic sample: student, teacher, guardian link, subject, course, period, section, enrollment, attendance, evaluation and grade.");
 if (!apply)
 {
@@ -141,7 +143,7 @@ await using (var globalScope = globalProvider.CreateAsyncScope())
             || !existingInstitutions.Any(item => item.Id == institutionAId && item.Code == institutionACode)
             || !existingInstitutions.Any(item => item.Id == institutionBId && item.Code == institutionBCode)))
         throw new InvalidOperationException("A partial or conflicting demo institution setup exists. No additional records were written.");
-    if (await db.EmailOutboxMessages.AnyAsync())
+    if (await db.EmailOutboxMessages.AnyAsync(message => message.SentAt == null && message.DeadLetteredAt == null))
         throw new InvalidOperationException("The email outbox is not empty. Refusing to seed while email messages are pending.");
 
     if (existingInstitutions.Count == 0)
@@ -225,7 +227,7 @@ foreach (var account in accounts)
 Console.WriteLine($"Institution A: {institutionAId} ({institutionACode})");
 Console.WriteLine($"Institution B: {institutionBId} ({institutionBCode})");
 Console.WriteLine("Owner is a member of both institutions. Coordinator, Teacher, Student and Guardian belong only to institution A.");
-Console.WriteLine("Owner, Coordinator and SuperAdmin require MFA setup at login, as enforced by the application.");
+Console.WriteLine("Owner, Admin, Coordinator and SuperAdmin require MFA setup at login, as enforced by the application.");
 
 static ServiceProvider CreateProvider(string connectionString, Guid? institutionId)
 {
@@ -310,7 +312,7 @@ static async Task SeedInstitutionAsync(
 
     var membershipAccounts = ownerOnly
         ? accounts.Where(account => account.Key == "owner")
-        : accounts.Where(account => account.Key is "owner" or "coordinator" or "teacher" or "student" or "guardian");
+        : accounts.Where(account => account.Key is "owner" or "admin" or "coordinator" or "teacher" or "student" or "guardian");
     foreach (var account in membershipAccounts)
     {
         var userId = GetUserId(account);

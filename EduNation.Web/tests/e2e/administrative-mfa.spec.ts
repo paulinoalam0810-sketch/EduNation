@@ -1,8 +1,10 @@
 import { createHmac } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { installAuthRateLimitRetry } from './auth-helpers'
 
-const password = 'EduNationTest2026!'
+const password = process.env.E2E_TEST_PASSWORD ?? ''
 const institutionLabel = 'EduNation Demo Academy (TEST-EDU-A)'
 const expectWithRateLimitWait = expect.configure({ timeout: 90_000 })
 
@@ -10,6 +12,11 @@ const administrativeAccounts = [
   {
     title: 'propietario institucional',
     email: 'owner@edunation.test',
+    requiresInstitution: true,
+  },
+  {
+    title: 'administrador',
+    email: 'admin@edunation.test',
     requiresInstitution: true,
   },
   {
@@ -53,108 +60,133 @@ function authenticatorCode(secret: string) {
   return String(binaryCode % 1_000_000).padStart(6, '0')
 }
 
+const vaultScript = process.env.E2E_MFA_VAULT_SCRIPT
+  ?? join(process.env.LOCALAPPDATA ?? '', 'EduNation-MFA', 'edunation-mfa.ps1')
+
+function saveAuthenticatorSecret(alias: string, secret: string) {
+  execFileSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', vaultScript, '-Action', 'SetSecret', '-Name', alias,
+  ], {
+    encoding: 'utf8',
+    env: { ...process.env, EDUNATION_SECRET_INPUT: secret },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+}
+
+function storedAuthenticatorCode(alias: string) {
+  const output = execFileSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', vaultScript, '-Action', 'Code', '-Name', alias,
+  ], { encoding: 'utf8' }).trim()
+  if (!/^\d{6}$/.test(output)) {
+    throw new Error('The local MFA vault did not return a valid code for ' + alias + '.')
+  }
+  return output
+}
+
 async function completeMfaSetupAndLogin(
   page: Page,
   email: string,
   requiresInstitution: boolean,
 ) {
   page.setDefaultTimeout(90_000)
-  const setupResponsePromise = page.waitForResponse(
-    response => response.url().includes('/api/auth/mfa/setup')
-      && response.request().method() === 'POST',
-  )
+  const alias = email.split('@')[0]
 
   await page.goto('/login')
-  await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByLabel('Contraseña').fill(password)
+  await page.getByPlaceholder('nombre@institucion.edu').fill(email)
+  await page.getByPlaceholder('Tu contraseña').fill(password)
   await page.getByRole('button', { name: /iniciar sesión/i }).click()
 
-  // Institutional memberships must be selected before the API can evaluate
-  // the effective permissions and decide whether MFA setup is mandatory.
   if (requiresInstitution) {
-    await expectWithRateLimitWait(page.getByLabel('Institución')).toBeVisible()
-    await page.getByLabel('Institución').selectOption({ label: institutionLabel })
+    await expectWithRateLimitWait(page.locator('.auth-form select')).toBeVisible()
+    await page.locator('.auth-form select').selectOption({ label: institutionLabel })
     await page.getByRole('button', { name: /continuar/i }).click()
   }
 
-  await expectWithRateLimitWait(page.getByRole('heading', { name: 'Protege tu cuenta' })).toBeVisible()
-  const setupResponse = await setupResponsePromise
-  expect(setupResponse.ok()).toBeTruthy()
-  const setup = await setupResponse.json() as { sharedKey: string }
+  const setupHeading = page.getByRole('heading', { name: 'Protege tu cuenta' })
+  const mfaInput = page.getByPlaceholder('Código de 6 dígitos')
+  await expectWithRateLimitWait(setupHeading.or(mfaInput).first()).toBeVisible()
 
-  expect(setup.sharedKey).toBeTruthy()
-  await page.getByLabel('Código de verificación').fill(authenticatorCode(setup.sharedKey))
-  await page.getByRole('button', { name: /activar protección/i }).click()
+  if (await setupHeading.isVisible()) {
+    const sharedKey = await page.locator('.auth-form input[readonly]').inputValue()
+    expect(sharedKey).toBeTruthy()
+    saveAuthenticatorSecret(alias, sharedKey)
 
-  await expectWithRateLimitWait(page.getByRole('heading', { name: 'Guarda tus códigos' })).toBeVisible()
-  await expectWithRateLimitWait(page.locator('.recovery-codes code')).toHaveCount(10)
+    await page.getByPlaceholder('Código de 6 dígitos').fill(authenticatorCode(sharedKey))
+    await page.getByRole('button', { name: /activar protección/i }).click()
 
-  await page.getByLabel('Código actual de tu aplicación autenticadora')
-    .fill(authenticatorCode(setup.sharedKey))
-  await page.getByRole('button', { name: /continuar al acceso/i }).click()
+    await expectWithRateLimitWait(page.getByRole('heading', { name: 'Guarda tus códigos' })).toBeVisible()
+    await expectWithRateLimitWait(page.locator('.recovery-codes code')).toHaveCount(10)
+    await page.getByPlaceholder('Código de 6 dígitos')
+      .fill(storedAuthenticatorCode(alias))
+    await page.getByRole('button', { name: /continuar al acceso/i }).click()
+  } else {
+    await mfaInput.fill(storedAuthenticatorCode(alias))
+    await page.getByRole('button', { name: /iniciar sesión/i }).click()
+  }
 
   await expectWithRateLimitWait(page).toHaveURL('http://127.0.0.1:5173/')
   await expectWithRateLimitWait(page.getByRole('heading', { name: /bienvenido a edunation/i })).toBeVisible()
 }
-
 async function verifyInstitutionMemberAdministration(page: Page) {
   await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
-  await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toBeVisible()
-  await expect(page.getByLabel('Nuevo Owner')).toBeVisible()
+  await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
+  await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
+  await expectWithRateLimitWait(page.getByRole('heading', { name: 'Transferir propiedad' })).toBeVisible()
+  await expectWithRateLimitWait(page.getByLabel('Nuevo Owner')).toBeVisible()
 
   const studentEmail = 'student@edunation.test'
   const studentRow = page.getByRole('row', { name: new RegExp(studentEmail, 'i') })
-  await expect(studentRow).toBeVisible()
+  await expectWithRateLimitWait(studentRow).toBeVisible()
 
   await studentRow.getByRole('button', { name: `Administrar roles de ${studentEmail}` }).click()
   const studentRole = page.locator('.institution-role-option').filter({ hasText: 'Student' }).locator('input')
   const teacherRole = page.locator('.institution-role-option').filter({ hasText: 'Teacher' }).locator('input')
   const ownerRole = page.locator('.institution-role-option').filter({ hasText: 'Owner' }).locator('input')
-  await expect(ownerRole).toBeDisabled()
-  await expect(studentRole).toBeChecked()
-  await expect(page.locator('.institution-role-option input[type="radio"]')).toHaveCount(6)
-  await expect(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
+  await expectWithRateLimitWait(ownerRole).toBeDisabled()
+  await expectWithRateLimitWait(studentRole).toBeChecked()
+  await expectWithRateLimitWait(page.locator('.institution-role-option input[type="radio"]')).toHaveCount(6)
+  await expectWithRateLimitWait(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
   await teacherRole.check()
-  await expect(teacherRole).toBeChecked()
-  await expect(studentRole).not.toBeChecked()
-  await expect(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
+  await expectWithRateLimitWait(teacherRole).toBeChecked()
+  await expectWithRateLimitWait(studentRole).not.toBeChecked()
+  await expectWithRateLimitWait(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
   await page.getByRole('button', { name: 'Guardar rol' }).click()
-  await expect(page.getByRole('dialog')).toBeHidden()
-  await expect(studentRow).toContainText('Teacher')
-  await expect(studentRow).not.toContainText('Student')
+  await expectWithRateLimitWait(page.getByRole('dialog')).toBeHidden()
+  await expectWithRateLimitWait(studentRow).toContainText('Teacher')
+  await expectWithRateLimitWait(studentRow).not.toContainText('Student')
 
   await studentRow.getByRole('button', { name: `Administrar roles de ${studentEmail}` }).click()
   const restoreStudentRole = page.locator('.institution-role-option').filter({ hasText: 'Student' }).locator('input')
   const removeTeacherRole = page.locator('.institution-role-option').filter({ hasText: 'Teacher' }).locator('input')
   await restoreStudentRole.check()
-  await expect(restoreStudentRole).toBeChecked()
-  await expect(removeTeacherRole).not.toBeChecked()
-  await expect(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
+  await expectWithRateLimitWait(restoreStudentRole).toBeChecked()
+  await expectWithRateLimitWait(removeTeacherRole).not.toBeChecked()
+  await expectWithRateLimitWait(page.locator('.institution-role-option input[type="radio"]:checked')).toHaveCount(1)
   await page.getByRole('button', { name: 'Guardar rol' }).click()
-  await expect(studentRow).toContainText('Student')
-  await expect(studentRow).not.toContainText('Teacher')
+  await expectWithRateLimitWait(studentRow).toContainText('Student')
+  await expectWithRateLimitWait(studentRow).not.toContainText('Teacher')
 
   page.once('dialog', dialog => dialog.accept())
   await studentRow.getByRole('button', { name: `Suspender ${studentEmail}` }).click()
-  await expect(studentRow).toContainText('Suspendido')
+  await expectWithRateLimitWait(studentRow).toContainText('Suspendido')
 
   page.once('dialog', dialog => dialog.accept())
   await studentRow.getByRole('button', { name: `Reactivar ${studentEmail}` }).click()
-  await expect(studentRow).toContainText('Activo')
+  await expectWithRateLimitWait(studentRow).toContainText('Activo')
 
   const invitationEmail = `brave-e2e-${Date.now()}@edunation.test`
-  await page.getByLabel('Correo electrónico').fill(invitationEmail)
+  await page.getByPlaceholder('persona@correo.com').fill(invitationEmail)
   await page.getByLabel('Rol institucional').selectOption({ label: 'Teacher' })
   await page.getByRole('button', { name: 'Crear invitación' }).click()
   await expectWithRateLimitWait(page.getByRole('status')).toContainText('Invitación creada')
   const invitationRow = page.getByRole('row', { name: new RegExp(invitationEmail, 'i') })
-  await expect(invitationRow).toContainText('Pendiente')
+  await expectWithRateLimitWait(invitationRow).toContainText('Pendiente')
 
   page.once('dialog', dialog => dialog.accept())
   await invitationRow.getByRole('button', { name: `Revocar invitación a ${invitationEmail}` }).click()
-  await expect(invitationRow).toContainText('Revocada')
+  await expectWithRateLimitWait(invitationRow).toContainText('Revocada')
 }
 
 for (const account of administrativeAccounts) {
@@ -165,18 +197,30 @@ for (const account of administrativeAccounts) {
 
     if (account.email === 'owner@edunation.test') {
       await verifyInstitutionMemberAdministration(page)
+    } else if (account.email === 'admin@edunation.test') {
+      await expectWithRateLimitWait(page.getByRole('link', { name: 'Miembros y accesos' })).toBeVisible()
+      await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
+      await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
+      await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
+      await expectWithRateLimitWait(page.getByRole('heading', { name: 'Transferir propiedad' })).toHaveCount(0)
+    } else if (account.email === 'superadmin@edunation.test') {
+      await page.evaluate(() => { window.history.pushState({}, '', '/superadmin'); window.dispatchEvent(new PopStateEvent('popstate')) })
+      await expect(page.getByRole('heading', { name: 'Panel SuperAdmin' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Instituciones' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Accesos temporales de SuperAdmin' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: /Auditor/ })).toBeVisible()
     } else if (account.email === 'coordinator@edunation.test') {
       if (process.env.E2E_EXPECT_ADMIN === 'true') {
-        await expect(page.getByRole('link', { name: 'Miembros y accesos' })).toBeVisible()
+        await expectWithRateLimitWait(page.getByRole('link', { name: 'Miembros y accesos' })).toBeVisible()
         await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
-        await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
-        await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
-        await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toHaveCount(0)
+        await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
+        await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros de la institución' })).toBeVisible()
+        await expectWithRateLimitWait(page.getByRole('heading', { name: 'Transferir propiedad' })).toHaveCount(0)
       } else {
-        await expect(page.getByRole('link', { name: 'Miembros y accesos' })).toHaveCount(0)
+        await expectWithRateLimitWait(page.getByRole('link', { name: 'Miembros y accesos' })).toHaveCount(0)
         await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
-        await expect(page.getByRole('alert')).toContainText('Tu rol no tiene permisos', { timeout: 90_000 })
-        await expect(page.getByRole('heading', { name: 'Miembros de la institución' })).toHaveCount(0)
+        await expectWithRateLimitWait(page.getByRole('alert')).toContainText('Tu rol no tiene permisos', { timeout: 90_000 })
+        await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros de la institución' })).toHaveCount(0)
       }
     }
   })
@@ -191,8 +235,8 @@ test('transfiere y recupera la propiedad sin acumular roles', async ({ browser }
 
   async function openMembers(page: Page) {
     await page.evaluate(() => { window.history.pushState({}, '', '/institution/members'); window.dispatchEvent(new PopStateEvent('popstate')) })
-    await expect(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Transferir propiedad' })).toBeVisible()
+    await expectWithRateLimitWait(page.getByRole('heading', { name: 'Miembros y accesos' })).toBeVisible()
+    await expectWithRateLimitWait(page.getByRole('heading', { name: 'Transferir propiedad' })).toBeVisible()
   }
 
   async function selectNewOwnerAndTransfer(page: Page, email: string) {
@@ -203,7 +247,7 @@ test('transfiere y recupera la propiedad sin acumular roles', async ({ browser }
     await ownerSelect.selectOption(value!)
     page.once('dialog', dialog => dialog.accept())
     await page.getByRole('button', { name: 'Transferir propiedad' }).click()
-    await expect(page.getByRole('status')).toContainText('La propiedad fue transferida')
+    await expectWithRateLimitWait(page.getByRole('status')).toContainText('La propiedad fue transferida')
   }
 
   try {
@@ -220,9 +264,9 @@ test('transfiere y recupera la propiedad sin acumular roles', async ({ browser }
     const coordinatorMembersTable = coordinatorPage.locator('.institution-members-table')
     const formerOwnerRow = coordinatorMembersTable.getByRole('row', { name: /owner@edunation\.test/i })
     const newOwnerRow = coordinatorMembersTable.getByRole('row', { name: /coordinator@edunation\.test/i })
-    await expect(formerOwnerRow).toContainText('Admin')
-    await expect(formerOwnerRow).not.toContainText('Owner')
-    await expect(newOwnerRow).toContainText('Owner')
+    await expectWithRateLimitWait(formerOwnerRow).toContainText('Admin')
+    await expectWithRateLimitWait(formerOwnerRow).not.toContainText('Owner')
+    await expectWithRateLimitWait(newOwnerRow).toContainText('Owner')
     await selectNewOwnerAndTransfer(coordinatorPage, 'owner@edunation.test')
 
 

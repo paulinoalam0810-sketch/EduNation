@@ -22,7 +22,8 @@ namespace EduNation.Infrastructure.Persistence.Configurations
             builder.HasAlternateKey(teacher => new { teacher.InstitutionId, teacher.Id });
 
             builder.HasIndex(teacher => new { teacher.InstitutionId, teacher.Email })
-                .IsUnique();
+                .IsUnique()
+                .HasFilter("[IsActive] = 1");
 
             builder.HasOne<Institution>()
                 .WithMany()

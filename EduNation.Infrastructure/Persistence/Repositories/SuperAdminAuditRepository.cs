@@ -1,4 +1,4 @@
-﻿using EduNation.Application.Abstractions.Persistence;
+using EduNation.Application.Abstractions.Persistence;
 using EduNation.Application.SuperAdminAudit;
 using EduNation.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +60,26 @@ public sealed class SuperAdminAuditRepository : ISuperAdminAuditRepository
         }
 
         return new SuperAdminAuditPage(page, pageSize, total, items);
+    }
+
+    public async Task<IReadOnlyList<SuperAdminAccessGrantItem>> GetAccessGrantsAsync(
+        CancellationToken cancellationToken)
+    {
+        var query =
+            from grant in _db.SuperAdminAccessGrants.AsNoTracking()
+            join user in _db.Users.AsNoTracking() on grant.UserId equals user.Id
+            select new SuperAdminAccessGrantItem(
+                grant.Id, grant.UserId, user.Email ?? string.Empty, grant.InstitutionId,
+                grant.Reason, grant.CreatedAt, grant.ExpiresAt, grant.RevokedAt);
+
+        if (_db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var allItems = await query.ToListAsync(cancellationToken);
+            return allItems.OrderByDescending(item => item.CreatedAt).Take(100).ToList();
+        }
+
+        return await query.OrderByDescending(item => item.CreatedAt)
+            .Take(100).ToListAsync(cancellationToken);
     }
 
     public async Task<bool> RevokeAccessGrantAsync(

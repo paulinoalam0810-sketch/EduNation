@@ -6,6 +6,7 @@ using System.Text.Json;
 using EduNation.Application.Tests.Infrastructure;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 
 namespace EduNation.Application.Tests.Integration;
 
@@ -65,6 +66,11 @@ public sealed class SuperAdminAccessIntegrationTests : IClassFixture<CustomWebAp
                 await createResponse.Content.ReadAsStreamAsync());
             var institutionId = createdInstitution.RootElement.GetProperty("id").GetGuid();
 
+            using var updateInstitutionResponse = await globalClient.PutAsJsonAsync(
+                $"/api/superadmin/institutions/{institutionId}",
+                new { name = "SuperAdmin Access Test Renamed", reason = "Approved institution name correction." });
+            Assert.Equal(HttpStatusCode.OK, updateInstitutionResponse.StatusCode);
+
             // A global SuperAdmin token cannot be used as an institution-scoped token without a grant.
             using var ungrantedClient = _factory.CreateAuthenticatedClient("SuperAdmin", institutionId);
             using var ungrantedResponse = await ungrantedClient.GetAsync("/api/students");
@@ -86,12 +92,26 @@ public sealed class SuperAdminAccessIntegrationTests : IClassFixture<CustomWebAp
             var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
             var grantClaim = jwt.Claims.Single(claim => claim.Type == "superadmin_access_id");
             var grantId = Guid.Parse(grantClaim.Value);
+
+            using var grantsResponse = await globalClient.GetAsync("/api/superadmin/access-grants");
+            Assert.Equal(HttpStatusCode.OK, grantsResponse.StatusCode);
+            using var grantsDocument = await JsonDocument.ParseAsync(await grantsResponse.Content.ReadAsStreamAsync());
+            Assert.Contains(grantsDocument.RootElement.EnumerateArray(), item =>
+                item.GetProperty("id").GetGuid() == grantId
+                && item.GetProperty("institutionId").GetGuid() == institutionId);
             Assert.Contains(jwt.Claims, claim =>
                 claim.Type == System.Security.Claims.ClaimTypes.Role && claim.Value == "SuperAdmin");
 
             using var scopedClient = _factory.CreateAnonymousClient();
             scopedClient.DefaultRequestHeaders.Authorization =
                 new AuthenticationHeaderValue("Bearer", accessToken);
+
+            using var scopedGrantListResponse = await scopedClient.GetAsync("/api/superadmin/access-grants");
+            Assert.Equal(HttpStatusCode.Forbidden, scopedGrantListResponse.StatusCode);
+            using var scopedGlobalUpdateResponse = await scopedClient.PutAsJsonAsync(
+                $"/api/superadmin/institutions/{institutionId}",
+                new { name = "Forbidden Scoped Rename", reason });
+            Assert.Equal(HttpStatusCode.Forbidden, scopedGlobalUpdateResponse.StatusCode);
 
             using var scopedStudentsResponse = await scopedClient.GetAsync("/api/students");
             Assert.Equal(HttpStatusCode.OK, scopedStudentsResponse.StatusCode);
@@ -104,6 +124,16 @@ public sealed class SuperAdminAccessIntegrationTests : IClassFixture<CustomWebAp
             using var revokedAccessResponse = await scopedClient.GetAsync("/api/students");
             Assert.Equal(HttpStatusCode.Forbidden, revokedAccessResponse.StatusCode);
 
+            using var deactivateResponse = await globalClient.PostAsJsonAsync(
+                $"/api/superadmin/institutions/{institutionId}/deactivate",
+                new { reason = "Institution closure approved by platform operations." });
+            Assert.Equal(HttpStatusCode.NoContent, deactivateResponse.StatusCode);
+
+            var verificationDb = services.GetRequiredService<EduNation.Infrastructure.Persistence.ApplicationDbContext>();
+            var deactivatedInstitution = await verificationDb.Institutions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == institutionId);
+            Assert.False(deactivatedInstitution.IsActive);
+
             using var finalAuditResponse = await globalClient.GetAsync("/api/superadmin/audit?page=1&pageSize=100");
             Assert.Equal(HttpStatusCode.OK, finalAuditResponse.StatusCode);
             using var auditDocument = await JsonDocument.ParseAsync(
@@ -112,6 +142,12 @@ public sealed class SuperAdminAccessIntegrationTests : IClassFixture<CustomWebAp
 
             Assert.Contains(auditItems, item =>
                 item.GetProperty("action").GetString() == "InstitutionCreated"
+                && item.GetProperty("institutionId").GetGuid() == institutionId);
+            Assert.Contains(auditItems, item =>
+                item.GetProperty("action").GetString() == "InstitutionUpdated"
+                && item.GetProperty("institutionId").GetGuid() == institutionId);
+            Assert.Contains(auditItems, item =>
+                item.GetProperty("action").GetString() == "InstitutionDeactivated"
                 && item.GetProperty("institutionId").GetGuid() == institutionId);
             Assert.Contains(auditItems, item =>
                 item.GetProperty("action").GetString() == "InstitutionScopeGranted"

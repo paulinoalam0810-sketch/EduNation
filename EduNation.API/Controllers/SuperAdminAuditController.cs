@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using EduNation.Application.SuperAdminAudit;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -33,6 +33,12 @@ public sealed class SuperAdminAuditController : ControllerBase
         return Ok(await _getAuditLogs.ExecuteAsync(page, pageSize, cancellationToken));
     }
 
+    [HttpGet("access-grants")]
+    public async Task<IActionResult> GetAccessGrants(CancellationToken cancellationToken)
+    {
+        if (User.FindFirstValue("institution_id") is not null) return Forbid();
+        return Ok(await _getAuditLogs.GetAccessGrantsAsync(cancellationToken));
+    }
     [HttpPost("access-grants/{grantId:guid}/revoke")]
     public async Task<IActionResult> RevokeAccessGrant(
         Guid grantId,

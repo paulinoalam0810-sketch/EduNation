@@ -63,3 +63,27 @@ La guía operativa `docs/deployment/monsterasp-demo.md` identifica el plan Monst
 ## Alcance y límites de la validación autenticada
 
 La correspondencia de roles y permisos se verificó directamente en la base alojada bajo el contexto RLS de `EDUNATION-DEMO`. La respuesta HTTP esperada por rol (Owner/Admin/Coordinator/Teacher permitidos; Student/Guardian denegados) se verificó mediante la prueba de integración automatizada en el host de pruebas. No se inició sesión en las seis cuentas demo reales del sitio alojado durante esta ejecución, porque sus contraseñas/MFA no están disponibles en los secretos locales; no se generaron tokens de suplantación ni se eludió MFA.
+
+## Revalidación de cierre — 2026-12-16
+
+- Backend: dotnet build EduNation.slnx -m:1 /p:BuildInParallel=false — compilación correcta, 0 advertencias y 0 errores.
+- Backend: dotnet test EduNation.slnx -m:1 /p:BuildInParallel=false --no-build — 373 pruebas totales: 366 aprobadas, 7 omitidas, 0 fallidas. Las siete omitidas son pruebas que requieren SQL Server y configuración de integración específica; no se cuentan como verificadas por esta ejecución local.
+- Frontend: npm run build — compilación de producción correcta.
+- Frontend: Vitest — 21 archivos y 73 pruebas aprobadas.
+- Frontend: npm run lint — 0 advertencias y 0 errores.
+- Playwright en Brave con API local y base EduNationE2E: 9/9 pruebas aprobadas. Incluye MFA y acceso de Owner, Admin, Coordinator y SuperAdmin; acceso de Student, Guardian y Teacher; y transferencia/recuperación de propiedad. Una respuesta 429 temporal durante el acceso de Teacher fue recuperada por el reintento automático, y la suite terminó con código 0.
+- MFA E2E: validación del almacén local DPAPI completada con un secreto sintético; escritura/cifrado y generación TOTP de seis dígitos aprobados. Las credenciales MFA reales del sitio alojado no se utilizaron ni se modificaron.
+- SuperAdmin: pruebas de integración de endpoints globales 2/2 aprobadas y pruebas de componente del panel 5/5 aprobadas. El panel incorpora edición y desactivación lógica de instituciones, consulta/revocación de accesos temporales y motivos obligatorios auditables. Los endpoints globales rechazan el contexto SuperAdmin con alcance institucional.
+- Newman contra el sitio alojado: 4 solicitudes, 5 aserciones, 0 fallos. / respondió HTTP 200; /api/messages sin autenticación respondió 401; /api/finance y /api/my-finance respondieron 404.
+- La prueba del sitio alojado fue de solo lectura. No se iniciaron sesiones con cuentas demo reales, no se crearon ni modificaron datos de la base alojada y no se aplicaron migraciones a esa base.
+- La migración 20261215023341_AllowEmailReuseAfterTeacherDeactivation permanece pendiente de aplicación en el sitio alojado. Debe desplegarse junto con la versión que la requiere, tras el procedimiento habitual de respaldo y verificación.
+- Finanzas continúa fuera del alcance de esta entrega y debe mostrarse como «Próximamente». No implementar informes financieros ni consolidación de movimientos.
+- No se ha desplegado esta nueva versión en MonsterASP. El smoke test público confirma el estado del paquete actualmente alojado, no las nuevas funciones locales.
+
+## Pendientes para el cierre definitivo
+
+1. Revisar el diff final y los archivos que se incluirán en Git; excluir secretos, vaults, resultados de pruebas y archivos temporales.
+2. Confirmar la documentación y el estado de la migración pendiente antes de desplegar.
+3. Completar el commit y push a GitHub.
+4. Preparar y publicar el paquete actualizado en MonsterASP, con respaldo previo y verificación posterior. La migración de la base alojada requiere un paso controlado; no se ejecutó en esta validación.
+5. Repetir smoke tests y comprobar el nuevo panel SuperAdmin después del despliegue, sin modificar datos reales ni MFA.

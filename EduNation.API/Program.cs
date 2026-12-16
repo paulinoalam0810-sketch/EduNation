@@ -474,6 +474,8 @@ builder.Services.AddScoped<IInstitutionRepository, InstitutionRepository>();
 builder.Services.AddScoped<GetInstitutionsUseCase>();
 builder.Services.AddScoped<GetInstitutionByIdUseCase>();
 builder.Services.AddScoped<UpdateInstitutionProfileUseCase>();
+builder.Services.AddScoped<UpdateGlobalInstitutionUseCase>();
+builder.Services.AddScoped<DeactivateInstitutionUseCase>();
 builder.Services.AddScoped<GetInstitutionUsersUseCase>();
 builder.Services.AddScoped<CreateInstitutionUseCase>();
 builder.Services.AddScoped<IStudentRepository, StudentRepository>();
