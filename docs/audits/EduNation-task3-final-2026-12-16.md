@@ -33,7 +33,8 @@ Repositorio: rama `main` — commit base `c98f98b`
 | Área | Resultado |
 |---|---:|
 | Backend build | 0 advertencias, 0 errores |
-| Backend xUnit | 366 aprobadas, 7 omitidas, 0 fallidas (373 total) |
+| Backend xUnit (ejecución general) | 366 aprobadas, 7 omitidas por configuración opcional, 0 fallidas (373 total) |
+| SQL Server integration (ejecución específica posterior) | 7/7 aprobadas, 0 fallidas, 0 omitidas |
 | Frontend build | Correcta |
 | Frontend Vitest | 21 archivos, 73 pruebas aprobadas |
 | Frontend lint | 0 advertencias, 0 errores |
@@ -43,7 +44,7 @@ Repositorio: rama `main` — commit base `c98f98b`
 
 Playwright ejecutó los escenarios contra la API local y la base aislada `EduNationE2E`, con cuentas sintéticas `.test`: Owner, Admin, Coordinator, SuperAdmin, Student, Guardian y Teacher; también se verificó la transferencia y recuperación de propiedad. El limitador de autenticación produjo una respuesta 429 temporal durante la prueba del docente; el reintento configurado esperó el reinicio de la ventana y la prueba finalizó correctamente con HTTP 200. La preparación de datos indicó expresamente que no aplicó migraciones ni envió correos y preservó la muestra académica existente.
 
-Las siete pruebas omitidas del backend requieren configuración específica de integración con SQL Server. No se cuentan como aprobadas ni como evidencia de una ejecución completa de las pruebas de RLS y del principal SQL de aplicación. La base alojada mantiene la política de aislamiento habilitada; la validación automatizada completa de esas siete pruebas queda como comprobación técnica pendiente en una instancia SQL Server preparada para ese propósito.
+Aunque la ejecución general mantiene esas pruebas opcionales omitidas cuando no se configuran variables de entorno, se ejecutaron posteriormente las siete pruebas contra la instancia SQL Server local `ALAM-PC\SQLEXPRESS`, base aislada `EduNationE2E`: cuatro pruebas de Row-Level Security, dos del principal de aplicación y una de SESSION_CONTEXT. Resultado: 7/7 aprobadas, 0 fallidas y 0 omitidas. Las seis pruebas de RLS/principal se ejecutaron en una corrida con pooling deshabilitado; la prueba de SESSION_CONTEXT se ejecutó por separado con pooling habilitado porque valida expresamente la reutilización de conexiones. No se modificó la base de producción.
 
 ## Seguridad, privacidad y límites operativos
 
@@ -59,4 +60,4 @@ La documentación vigente se enlaza desde el README principal y el índice de `d
 
 ## Estado final
 
-**Despliegue técnico: completado.** **Build y suites locales: aprobados**, con las siete pruebas SQL Server indicadas explícitamente como omitidas. **Smoke test público: aprobado.** No se realizaron cambios de esquema ni de datos en producción durante el cierre.
+**Despliegue técnico: completado.** **Build y suites locales: aprobados.** Las siete pruebas SQL Server opcionales se ejecutaron posteriormente en la base local aislada y aprobaron 7/7. **Smoke test público: aprobado.** No se realizaron cambios de esquema ni de datos en producción durante el cierre.
