@@ -80,10 +80,18 @@ La correspondencia de roles y permisos se verificó directamente en la base aloj
 - Finanzas continúa fuera del alcance de esta entrega y debe mostrarse como «Próximamente». No implementar informes financieros ni consolidación de movimientos.
 - No se ha desplegado esta nueva versión en MonsterASP. El smoke test público confirma el estado del paquete actualmente alojado, no las nuevas funciones locales.
 
+## Estado posterior a la sincronización y preparación de despliegue — 2026-12-16
+
+- Commit de cierre: d84106e5fc4e0fd589175843bc2d76beac2e4bf6 (feat: complete SuperAdmin controls and Task 3 validation).
+- Push completado a origin/main. La rama local main y origin/main quedaron en el mismo commit; árbol de trabajo limpio en el momento de la sincronización.
+- La revisión de archivos modificados no detectó patrones de credenciales y git diff --cached --check terminó sin errores. No se incluyeron vaults, secretos, resultados de pruebas ni artefactos locales.
+- Paquete MonsterASP preparado localmente en artifacts/EduNation-MonsterAsp.zip: 30,052,688 bytes y 134 entradas. Se verificó que contiene EduNation.API.dll, wwwroot/index.html y los assets de React. Los tres appsettings publicados no contienen cadenas de conexión ni claves JWT.
+- Script SQL idempotente preparado en artifacts/monsterasp-database.sql: 227,283 bytes. Incluye la migración 20261215023341_AllowEmailReuseAfterTeacherDeactivation y no contiene credenciales de conexión. La herramienta dotnet-ef se alineó con EF Core 10.0.16 y el script se regeneró sin advertencias de versión.
+- Los artefactos de despliegue permanecen en artifacts/, excluidos de Git. No se han cargado al panel MonsterASP ni se ha ejecutado el SQL contra la base alojada.
+
 ## Pendientes para el cierre definitivo
 
-1. Revisar el diff final y los archivos que se incluirán en Git; excluir secretos, vaults, resultados de pruebas y archivos temporales.
-2. Confirmar la documentación y el estado de la migración pendiente antes de desplegar.
-3. Completar el commit y push a GitHub.
-4. Preparar y publicar el paquete actualizado en MonsterASP, con respaldo previo y verificación posterior. La migración de la base alojada requiere un paso controlado; no se ejecutó en esta validación.
-5. Repetir smoke tests y comprobar el nuevo panel SuperAdmin después del despliegue, sin modificar datos reales ni MFA.
+1. Recibir autorización explícita para sustituir la versión del sitio público de demostración en MonsterASP.
+2. Antes de importar el SQL idempotente, verificar el backup reciente de la base alojada y aprobar la aplicación de la migración pendiente. No ejecutar cambios de esquema sin esa autorización.
+3. Tras el despliegue aprobado, verificar /, /login, /health/live, /health/ready, el panel SuperAdmin y los endpoints públicos con pruebas de solo lectura.
+4. Mantener la demo limitada a datos sintéticos según las restricciones del plan MonsterASP Free. Finanzas e informes financieros continúan marcados como «Próximamente».
