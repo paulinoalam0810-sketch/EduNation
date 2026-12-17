@@ -51,7 +51,6 @@ try {
     if (Test-Path $credentialPath) {
         $retiredPath = Join-Path (Split-Path -Parent $credentialPath) ('EduNation-Demo-Access-Credentials.retired-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt')
         Move-Item -LiteralPath $credentialPath -Destination $retiredPath
-        Set-Acl -LiteralPath $retiredPath -AclObject $acl
     }
     Move-Item -LiteralPath $pendingPath -Destination $credentialPath
     Write-Host 'Replacement credentials saved to the private Documents file. Passwords were not printed.'
