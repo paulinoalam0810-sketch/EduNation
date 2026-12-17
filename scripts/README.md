@@ -51,7 +51,7 @@ Run only after the API release containing `POST /api/superadmin/mfa/teacher-rese
 has been deployed and health checks pass:
 
 ```powershell
-.\\scripts\\Reset-Teacher-Mfa-Through-SuperAdmin.ps1
+.\scripts\Reset-Teacher-Mfa-Through-SuperAdmin.ps1
 ```
 
 The script does not change Teacher's password, role, memberships or permissions.
