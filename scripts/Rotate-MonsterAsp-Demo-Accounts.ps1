@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repoRoot 'tools\EduNation.AccountRotation\EduNation.AccountRotation.csproj'
 $secretsPath = Join-Path $env:APPDATA 'Microsoft\UserSecrets\64625717-6c05-4845-805d-51f6c27358ba\secrets.json'
@@ -25,7 +25,7 @@ try {
         tutor = 'tutor@access.edunation.test'
     }
     foreach ($key in $keys.Keys) {
-        do { $password = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).TrimEnd('=') + '!Aa1' }
+        do { $bytes = New-Object byte[] 32; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }; $password = [Convert]::ToBase64String($bytes).TrimEnd('=') + '!Aa1' }
         while ($passwordMap.Values -contains $password)
         $passwordMap[$key] = $password
     }
@@ -63,3 +63,4 @@ finally {
     if (Test-Path $pendingPath) { Remove-Item -LiteralPath $pendingPath -Force }
     $passwordMap.Clear()
 }
+

@@ -1,4 +1,4 @@
-using EduNation.Application.Abstractions.Tenancy;
+﻿using EduNation.Application.Abstractions.Tenancy;
 using EduNation.Domain.Entities;
 using EduNation.Infrastructure.Persistence;
 using EduNation.Infrastructure.Persistence.Interceptors;
@@ -151,10 +151,15 @@ try
         "Could not assign the global SuperAdmin role.");
 
     db.ChangeTracker.Clear();
-    var oldRoleRows = await db.UserInstitutionRoles.IgnoreQueryFilters()
-        .Where(x => oldIds.Contains(x.UserId)).ToListAsync();
-    db.UserInstitutionRoles.RemoveRange(oldRoleRows);
-    await db.SaveChangesAsync();
+    foreach (var oldId in oldIds)
+    {
+        var deleted = await ExecuteAsync(connection, transaction,
+            "DELETE FROM dbo.UserInstitutionRoles WHERE UserId=@oldId;",
+            new SqlParameter("@oldId", oldId));
+        var expected = roleLinks.Count(x => x.UserId == oldId);
+        if (deleted != expected)
+            throw new InvalidOperationException("Role assignment removal count mismatch.");
+    }
 
     var movedMemberships = 0;
     foreach (var account in accounts)
@@ -169,12 +174,19 @@ try
             throw new InvalidOperationException($"Membership transfer count mismatch for {account.Key}.");
     }
 
+    var insertedRoleAssignments = 0;
     foreach (var link in roleLinks)
     {
         var key = accounts.Single(a => oldUsers[a.Key].Id == link.UserId).Key;
-        db.UserInstitutionRoles.Add(new UserInstitutionRole(newIds[key], link.InstitutionId, link.RoleId));
+        var inserted = await ExecuteAsync(connection, transaction,
+            "INSERT INTO dbo.UserInstitutionRoles (UserId, InstitutionId, InstitutionRoleId) VALUES (@userId, @institutionId, @roleId);",
+            new SqlParameter("@userId", newIds[key]),
+            new SqlParameter("@institutionId", link.InstitutionId),
+            new SqlParameter("@roleId", link.RoleId));
+        insertedRoleAssignments += inserted;
+        if (inserted != 1)
+            throw new InvalidOperationException("Role assignment transfer failed.");
     }
-    await db.SaveChangesAsync();
 
     var oldTutorEmail = accounts.Single(x => x.Key == "tutor").OldEmail;
     var newTutorEmail = accounts.Single(x => x.Key == "tutor").NewEmail;
@@ -213,13 +225,18 @@ try
     {
         if (await userManager.FindByEmailAsync(account.NewEmail) is null)
             throw new InvalidOperationException($"Replacement identity verification failed for {account.Key}.");
-        if (await userManager.FindByEmailAsync(account.OldEmail) is not null)
-            throw new InvalidOperationException($"Old identity email was not retired for {account.Key}.");
+        var archivedIdentity = await userManager.FindByIdAsync(oldUsers[account.Key].Id);
+        var expectedRetiredEmail = $"retired-{oldUsers[account.Key].Id}@retired.edunation.invalid";
+        if (archivedIdentity is null || !string.Equals(archivedIdentity.Email, expectedRetiredEmail, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Archived identity verification failed for {account.Key}.");
+        if (!string.Equals(account.OldEmail, account.NewEmail, StringComparison.OrdinalIgnoreCase)
+            && await userManager.FindByEmailAsync(account.OldEmail) is not null)
+            throw new InvalidOperationException($"Previous email was not released for {account.Key}.");
     }
     await transaction.CommitAsync();
 
     Console.WriteLine("ACCOUNT ROTATION COMMITTED.");
-    Console.WriteLine($"Replacement identities: {accounts.Length}; transferred memberships: {movedMemberships}; Owner institutions transferred: {newOwnerMemberships}; role assignments transferred: {roleLinks.Count}.");
+    Console.WriteLine($"Replacement identities: {accounts.Length}; transferred memberships: {movedMemberships}; Owner institutions transferred: {newOwnerMemberships}; role assignments transferred: {insertedRoleAssignments}.");
     Console.WriteLine("Old identities are archived, locked, stripped of global roles, and have refresh tokens revoked. Historical audit/message/document actor references remain intact.");
     Console.WriteLine("New MFA enrollment is required at first sensitive sign-in; no old authenticator secrets were copied.");
 }
@@ -281,3 +298,5 @@ sealed class RotationTenantContext : ITenantContext
     public bool IsSuperAdmin => false;
     public IReadOnlyCollection<Guid> AllowedInstitutionIds => Array.Empty<Guid>();
 }
+
+
