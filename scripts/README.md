@@ -58,3 +58,9 @@ The script does not change Teacher's password, role, memberships or permissions.
 It revokes prior sessions as part of the audited reset. Never run it against a
 local/test database, and never print, copy into Git, or share any credentials,
 authenticator secrets, recovery codes or bearer tokens.
+
+## MonsterASP deployment safeguards
+
+The production Git deploy is configured as **Build (.NET)** for `EduNation.API/EduNation.API.csproj`. That build does not run the React/Vite frontend build. The live `wwwroot/` folder is therefore protected in MonsterASP so an API-only publish cannot replace the existing frontend assets. The production configuration files (`appsettings.json`, `appsettings.Production.json`, `appsettings.Demo.json`) and `web.config` are also protected.
+
+Keep these protections in place unless the deployment pipeline is deliberately updated to build and publish the React frontend and production configuration safely. Before a production deployment, create a manual MSSQL BAK and a website-file archive from the hosting panel/WebFTP. Do not restore or overwrite production data as part of a routine application publish.
