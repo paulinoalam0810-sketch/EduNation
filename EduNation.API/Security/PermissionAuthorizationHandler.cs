@@ -50,7 +50,7 @@ public sealed class PermissionAuthorizationHandler : AuthorizationHandler<Permis
         // Replacing a Student/Teacher/Guardian role with a custom role must not elevate the account.
         var accountType = membershipRole.Trim();
         if (accountType.Equals("Student", StringComparison.OrdinalIgnoreCase)
-            || accountType.Equals("Guardian", StringComparison.OrdinalIgnoreCase)
+            || (accountType.Equals("Tutor", StringComparison.OrdinalIgnoreCase) || accountType.Equals("Guardian", StringComparison.OrdinalIgnoreCase))
             || accountType.Equals("Parent", StringComparison.OrdinalIgnoreCase))
             return;
 

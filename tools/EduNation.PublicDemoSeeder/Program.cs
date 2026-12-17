@@ -54,7 +54,7 @@ var accounts = new[]
     new TestAccount("coordinator", "coordinator@access.edunation.test", "Coordinator", "EduNation", "Coordinator"),
     new TestAccount("teacher", "teacher@access.edunation.test", "Teacher", "EduNation", "Teacher"),
     new TestAccount("student", "student@access.edunation.test", "Student", "EduNation", "Student"),
-    new TestAccount("guardian", "guardian@access.edunation.test", "Guardian", "EduNation", "Guardian")
+    new TestAccount("tutor", "tutor@access.edunation.test", "Tutor", "EduNation", "Tutor")
 };
 
 Console.WriteLine("EduNation official access account setup");
@@ -63,7 +63,7 @@ Console.WriteLine("No migrations, email delivery, or existing-record updates are
 Console.WriteLine("Institutions to add: 1 Demo Academy institution (the existing Default Institution is preserved).");
 Console.WriteLine("Accounts to add: 7; synthetic emails use the reserved .test domain.");
 Console.WriteLine("");
-Console.WriteLine("Profiles only: teacher, student and guardian. No sample courses, enrollments, attendance, grades or visitor account.");
+Console.WriteLine("Profiles only: teacher, student and tutor. No sample courses, enrollments, attendance, grades or visitor account.");
 
 // Validate the exact supplied credentials even during dry-run. Opening a connection is read-only;
 // this catches authentication problems before the user attempts the transactional provisioning.
@@ -241,7 +241,7 @@ static async Task SeedInstitutionAsync(
     if (appliedPermissions.Count == 0)
         throw new InvalidOperationException("Permission catalog is empty. Apply the authorization migrations before seeding.");
 
-    var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian" };
+    var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Tutor" };
     if (await db.InstitutionRoles.AnyAsync(role => roleNames.Contains(role.Name)))
         throw new InvalidOperationException("Demo roles already exist for this institution. Refusing to duplicate seeded data.");
     var roles = roleNames.Select(name => new InstitutionRole(
@@ -275,7 +275,7 @@ static async Task SeedInstitutionAsync(
     var roleIds = roles.ToDictionary(role => role.Name, role => role.Id, StringComparer.Ordinal);
     var membershipAccounts = ownerOnly
         ? accounts.Where(account => account.Key == "owner")
-        : accounts.Where(account => account.Key is "owner" or "admin" or "coordinator" or "teacher" or "student" or "guardian");
+        : accounts.Where(account => account.Key is "owner" or "admin" or "coordinator" or "teacher" or "student" or "tutor");
     foreach (var account in membershipAccounts)
     {
         db.UserInstitutions.Add(new UserInstitution(
@@ -290,7 +290,7 @@ static async Task SeedInstitutionAsync(
 
     var studentAccount = accounts.Single(account => account.Key == "student");
     var teacherAccount = accounts.Single(account => account.Key == "teacher");
-    var guardianAccount = accounts.Single(account => account.Key == "guardian");
+    var guardianAccount = accounts.Single(account => account.Key == "tutor");
     var student = new Student(studentAccount.FirstName, studentAccount.LastName, studentAccount.Email, new DateOnly(2010, 5, 12));
     var teacher = new Teacher(teacherAccount.FirstName, teacherAccount.LastName, teacherAccount.Email);
     var guardian = new Guardian(guardianAccount.FirstName, guardianAccount.LastName, guardianAccount.Email);

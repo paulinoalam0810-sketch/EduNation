@@ -45,8 +45,8 @@ export function AppLayout() {
   const navigate = useNavigate()
   const { user, signOut, switchInstitution } = useAuth()
   const personalPortal = user?.institutionRole != null
-    ? ['Student', 'Teacher', 'Guardian'].includes(user.institutionRole)
-    : (user?.roles.some(role => ['Student', 'Teacher', 'Guardian'].includes(role)) ?? false)
+    ? ['Student', 'Teacher', 'Tutor'].includes(user.institutionRole)
+    : (user?.roles.some(role => ['Student', 'Teacher', 'Tutor'].includes(role)) ?? false)
   const teacherPortal = user?.institutionRole === 'Teacher' || (!user?.institutionRole && (user?.roles.includes('Teacher') ?? false))
   const visibleNavigation = personalPortal
     ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.to === '/' || item.to === '/documents' || item.to === '/privacy' || (teacherPortal && item.to === '/messages')) })).filter(group => group.items.length > 0)

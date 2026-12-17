@@ -8,8 +8,8 @@ import { DashboardOverview, type AcademicPeriod, type AcademicOverviewData, type
 export function DashboardPage() {
   const { user } = useAuth()
   const activeInstitutionId = user?.institutionId ?? ''
-  const portalRole = user?.institutionRole ?? user?.roles.find(role => ['Student', 'Teacher', 'Guardian'].includes(role))
-  const isPersonalPortal = portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Guardian'
+  const portalRole = user?.institutionRole ?? user?.roles.find(role => ['Student', 'Teacher', 'Tutor'].includes(role))
+  const isPersonalPortal = portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Tutor'
 
   const periodsQuery = useQuery({
     queryKey: ['dashboard', activeInstitutionId, 'academic-periods'],
@@ -35,7 +35,7 @@ export function DashboardPage() {
     enabled: !!activePeriod && !isPersonalPortal,
   })
 
-  if (portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Guardian') {
+  if (portalRole === 'Student' || portalRole === 'Teacher' || portalRole === 'Tutor') {
     return <AcademicPortalPage role={portalRole} />
   }
 

@@ -55,7 +55,7 @@ $accountEmails = [ordered]@{
     coordinator = 'coordinator@access.edunation.test'
     teacher = 'teacher@access.edunation.test'
     student = 'student@access.edunation.test'
-    guardian = 'guardian@access.edunation.test'
+    tutor = 'tutor@access.edunation.test'
 }
 
 $connectionSecure = Read-Host 'MonsterASP remote connection string for the MAIN database user' -AsSecureString

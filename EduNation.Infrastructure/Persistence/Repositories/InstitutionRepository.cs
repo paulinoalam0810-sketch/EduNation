@@ -151,7 +151,7 @@ public sealed class InstitutionRepository : IInstitutionRepository
                 ["Teacher"] = permissionCodes.Where(code => code is
                     "courses.read" or "messages.read" or "messages.send").ToArray(),
                 ["Student"] = [],
-                ["Guardian"] = []
+                ["Tutor"] = []
             };
 
             foreach (var (roleName, permissions) in rolePermissions)

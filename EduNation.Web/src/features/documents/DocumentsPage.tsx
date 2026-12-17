@@ -52,8 +52,8 @@ function DocumentsPageContent() {
   const params = useMemo(() => new URLSearchParams(location.search), [location.search])
   const studentIdFromRoute = params.get('studentId') ?? ''
   const teacherIdFromRoute = params.get('teacherId') ?? ''
-  const personalPortal = ['Student', 'Teacher', 'Guardian', 'Parent'].includes(user?.institutionRole ?? '')
-    || (user?.roles.some(role => ['Student', 'Teacher', 'Guardian', 'Parent'].includes(role)) ?? false)
+  const personalPortal = ['Student', 'Teacher', 'Tutor', 'Parent'].includes(user?.institutionRole ?? '')
+    || (user?.roles.some(role => ['Student', 'Teacher', 'Tutor', 'Parent'].includes(role)) ?? false)
   const [file, setFile] = useState<File | null>(null)
   const [category, setCategory] = useState('Identidad')
   const [studentId, setStudentId] = useState(studentIdFromRoute)

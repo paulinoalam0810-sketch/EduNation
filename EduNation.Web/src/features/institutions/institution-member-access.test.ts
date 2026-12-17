@@ -10,7 +10,7 @@ describe('canManageInstitutionMembers', () => {
     expect(canManageInstitutionMembers({ roles: [], institutionRole })).toBe(true)
   })
 
-  it.each(['Coordinator', 'Teacher', 'Student', 'Guardian'])('denies the %s role', role => {
+  it.each(['Coordinator', 'Teacher', 'Student', 'Tutor'])('denies the %s role', role => {
     expect(canManageInstitutionMembers({ roles: [role], institutionRole: role })).toBe(false)
   })
 

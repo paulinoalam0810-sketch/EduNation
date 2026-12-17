@@ -191,7 +191,7 @@ public sealed class MyAcademicController : ControllerBase
     [HttpGet("guardian/students")]
     public async Task<IActionResult> GetMyLinkedStudents(CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Guardian")) return Forbid();
+        if (!(User.IsInRole("Tutor") || User.IsInRole("Guardian"))) return Forbid();
         var guardian = await FindGuardianAsync(cancellationToken);
         if (guardian is null) return NotFound();
 
@@ -204,7 +204,7 @@ public sealed class MyAcademicController : ControllerBase
     public async Task<IActionResult> GetLinkedStudentSections(
         Guid studentId, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Guardian")) return Forbid();
+        if (!(User.IsInRole("Tutor") || User.IsInRole("Guardian"))) return Forbid();
         var guardian = await FindGuardianAsync(cancellationToken);
         if (guardian is null) return NotFound();
 
@@ -218,7 +218,7 @@ public sealed class MyAcademicController : ControllerBase
     public async Task<IActionResult> GetLinkedStudentSchedule(
         Guid studentId, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Guardian")) return Forbid();
+        if (!(User.IsInRole("Tutor") || User.IsInRole("Guardian"))) return Forbid();
         var guardian = await FindGuardianAsync(cancellationToken);
         if (guardian is null) return NotFound();
         if (!await HasApprovedGuardianLinkAsync(guardian.Id, studentId, cancellationToken))
@@ -230,7 +230,7 @@ public sealed class MyAcademicController : ControllerBase
     public async Task<IActionResult> GetLinkedStudentResults(
         Guid studentId, Guid courseSectionId, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Guardian")) return Forbid();
+        if (!(User.IsInRole("Tutor") || User.IsInRole("Guardian"))) return Forbid();
         var guardian = await FindGuardianAsync(cancellationToken);
         if (guardian is null) return NotFound();
 
@@ -247,7 +247,7 @@ public sealed class MyAcademicController : ControllerBase
     public async Task<IActionResult> GetLinkedStudentAttendance(
         Guid studentId, Guid courseSectionId, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Guardian")) return Forbid();
+        if (!(User.IsInRole("Tutor") || User.IsInRole("Guardian"))) return Forbid();
         var guardian = await FindGuardianAsync(cancellationToken);
         if (guardian is null) return NotFound();
 

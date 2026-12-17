@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -27,7 +27,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
         var originalRole = await db.InstitutionRoles.SingleAsync(item =>
             item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
-        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian" };
+        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Tutor" };
 
         var endpoints = new Dictionary<string, string[]>
         {
@@ -50,7 +50,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
                  "attendance.read", "grades.read", "academic-periods.read", "finance.read"], StringComparer.Ordinal),
             ["Teacher"] = new HashSet<string>(["courses.read"], StringComparer.Ordinal),
             ["Student"] = new HashSet<string>(StringComparer.Ordinal),
-            ["Guardian"] = new HashSet<string>(StringComparer.Ordinal)
+            ["Tutor"] = new HashSet<string>(StringComparer.Ordinal)
         };
 
         try
@@ -90,7 +90,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
         var originalRole = await db.InstitutionRoles.SingleAsync(item =>
             item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
-        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian" };
+        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Tutor" };
         var missingId = Guid.Parse("ffffffff-ffff-4fff-8fff-ffffffffffff");
 
         var writeActions = new (string Permission, HttpMethod Method, string Path, string? Body)[]
@@ -120,7 +120,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             ["Coordinator"] = new HashSet<string>(["attendance.manage", "finance.charges.manage", "finance.payments.record"], StringComparer.Ordinal),
             ["Teacher"] = new HashSet<string>(StringComparer.Ordinal),
             ["Student"] = new HashSet<string>(StringComparer.Ordinal),
-            ["Guardian"] = new HashSet<string>(StringComparer.Ordinal)
+            ["Tutor"] = new HashSet<string>(StringComparer.Ordinal)
         };
 
         try
@@ -447,7 +447,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
             item.UserId == "integration-test-user" && item.InstitutionId == InstitutionId);
         var originalRole = await db.InstitutionRoles.SingleAsync(item =>
             item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
-        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian" };
+        var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Tutor" };
         var protectedPaths = new[] { "/api/messages", "/api/messages/recipients" };
 
         try
@@ -488,7 +488,7 @@ public sealed class InstitutionRolePermissionMatrixTests : IClassFixture<CustomW
         {
             "Student" => "Student",
             "Teacher" => "Teacher",
-            "Guardian" or "Parent" => "Guardian",
+            "Tutor" or "Guardian" or "Parent" => "Tutor",
             _ => "Staff"
         };
         await db.SaveChangesAsync();

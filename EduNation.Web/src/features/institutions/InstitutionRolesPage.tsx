@@ -45,7 +45,7 @@ const systemRoleDescriptions: Record<string, string> = {
   Coordinator: 'Coordina la operación académica y las tareas que la institución le autorice.',
   Teacher: 'Docente con acceso limitado a las funciones académicas que tenga habilitadas.',
   Student: 'Estudiante. No puede recibir permisos administrativos ni acceso académico global.',
-  Guardian: 'Tutor o responsable. No puede recibir permisos administrativos ni acceso académico global.',
+  Tutor: 'Tutor o responsable. No puede recibir permisos administrativos ni acceso académico global.',
 }
 const permissionLabels: Record<string, { name: string; description: string }> = {
   'academic-periods.manage': { name: 'Gestionar períodos académicos', description: 'Crear, modificar y administrar períodos académicos.' },
@@ -262,7 +262,7 @@ export function InstitutionRolesPage() {
                 const isLocked = requiredPermissions.has(permission.code)
                   || (selectedRole.name === 'Owner' && ownerProtectedPermissions.has(permission.code))
                   || (selectedRole.name === 'Admin' && adminRequiredPermissions.has(permission.code))
-                  || (['Student', 'Guardian'].includes(selectedRole.name) && learnerRestrictedPermissions.has(permission.code))
+                  || (['Student', 'Tutor'].includes(selectedRole.name) && learnerRestrictedPermissions.has(permission.code))
                   || (selectedRole.name === 'Teacher' && teacherRestrictedPermissions.has(permission.code))
                 return <label className="institution-role-option" key={permission.code}>
                   <input type="checkbox" checked={activePermissions.includes(permission.code)}

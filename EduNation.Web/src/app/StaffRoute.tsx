@@ -1,7 +1,7 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from './auth-context'
 
-const personalRoles = ['Student', 'Teacher', 'Guardian']
+const personalRoles = ['Student', 'Teacher', 'Tutor']
 
 export function StaffRoute() {
   const { user } = useAuth()

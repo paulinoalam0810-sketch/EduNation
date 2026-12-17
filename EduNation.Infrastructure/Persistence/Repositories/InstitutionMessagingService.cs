@@ -113,7 +113,7 @@ public sealed class InstitutionMessagingService : IInstitutionMessagingService
         var currentAccountType = memberships.Single(item => item.UserId == userId).AccountType;
         if (string.Equals(currentAccountType, "Teacher", StringComparison.OrdinalIgnoreCase)
             && memberships.Any(item => item.UserId != userId
-                && item.AccountType is "Student" or "Guardian"))
+                && item.AccountType is "Student" or "Guardian" or "Tutor"))
             throw new ArgumentException("Los docentes solo pueden iniciar conversaciones con personal institucional y otros docentes.");
 
         var now = DateTimeOffset.UtcNow;

@@ -36,7 +36,7 @@ public sealed class MyFinanceController : ControllerBase
     [HttpGet("guardian/students/{studentId:guid}/statement")]
     public async Task<IActionResult> GetLinkedStudentStatement(Guid studentId, CancellationToken cancellationToken)
     {
-        if (!User.IsInRole("Guardian")) return Forbid();
+        if (!(User.IsInRole("Tutor") || User.IsInRole("Guardian"))) return Forbid();
         var email = CurrentEmail();
         if (email is null) return NotFound();
 

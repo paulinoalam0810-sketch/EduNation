@@ -28,7 +28,7 @@ function renderRoute(role: string, roles: string[] = []) {
 }
 
 describe('StaffRoute', () => {
-  it.each(['Student', 'Teacher', 'Guardian'])('redirects %s away from institutional modules', async role => {
+  it.each(['Student', 'Teacher', 'Tutor'])('redirects %s away from institutional modules', async role => {
     renderRoute(role)
     expect(await screen.findByText('Portal personal')).toBeInTheDocument()
     expect(screen.queryByText('Gestión institucional')).not.toBeInTheDocument()

@@ -20,7 +20,7 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 - Integridad referencial entre instituciones mediante claves y relaciones compuestas.
 - Identidad global con ASP.NET Core Identity y correo único global.
 - Membresías de usuarios en varias instituciones; cada usuario mantiene un único rol por institución. Owner es un rol exclusivo y no se combina con Admin.
-- Roles iniciales: Owner, Admin, Coordinator, Teacher, Student y Guardian.
+- Roles iniciales: Owner, Admin, Coordinator, Teacher, Student y Tutor.
 - Catálogo de permisos y autorización validada en el backend.
 - Invitaciones de un solo uso, con expiración, revocación y aceptación segura.
 - JWT de 15 minutos y refresh tokens de 7 días con rotación, revocación y detección de reutilización.
@@ -257,7 +257,7 @@ El panel institucional obtiene sus indicadores del período académico activo me
 
 ## Mensajería institucional
 
-La plataforma incluye conversaciones internas por institución, con participantes activos, bandeja de entrada, envío y marcado de lectura. Los permisos `messages.read` y `messages.send` se asignan a Owner, Admin, Coordinator y Teacher; Student y Guardian no tienen acceso a este módulo. Las reglas de comunicación y límites se describen en la [auditoría de la Tarea 2](docs/audits/EduNation-task2-implementation-2026-12-14.md).
+La plataforma incluye conversaciones internas por institución, con participantes activos, bandeja de entrada, envío y marcado de lectura. Los permisos `messages.read` y `messages.send` se asignan a Owner, Admin, Coordinator y Teacher; Student y Tutor no tienen acceso a este módulo. Las reglas de comunicación y límites se describen en la [auditoría de la Tarea 2](docs/audits/EduNation-task2-implementation-2026-12-14.md).
 
 ## Finanzas
 

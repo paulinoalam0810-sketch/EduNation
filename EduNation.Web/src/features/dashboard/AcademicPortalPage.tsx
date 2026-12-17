@@ -16,7 +16,7 @@ type TeacherEvaluation = { id: string; name: string; maxScore: number; weight: n
 type MySchedule = { courseSectionId: string; courseName: string; sectionCode: string; sectionName: string | null; academicPeriodName: string; dayOfWeek: number; startTime: string; endTime: string; campusName: string | null; location: string | null; deliveryMode: number }
 type FinancialStatement = { currencyBalances: { currencyCode: string; totalCharges: number; totalAdjustments: number; totalPaid: number; outstandingBalance: number }[]; charges: { id: string; description: string; currencyCode: string; amount: number; adjustedAmount: number; paidAmount: number; balance: number; dueDate: string; status: number }[]; payments: { id: string; receiptNumber: string; paymentDate: string; amount: number; currencyCode: string; method: number }[] }
 
-type Props = { role: 'Student' | 'Teacher' | 'Guardian' }
+type Props = { role: 'Student' | 'Teacher' | 'Tutor' }
 
 function SectionLabel({ section }: { section: Section }) {
   return <>{section.course} · {section.name || section.code}</>
@@ -89,7 +89,7 @@ function AcademicPortalContent({ role }: Props) {
   const guardianStudentsQ = useQuery({
     queryKey: ['my-academic', activeInstitutionId, 'guardian', 'students'],
     queryFn: () => apiRequest<LinkedStudent[]>('/my-academic/guardian/students'),
-    enabled: role === 'Guardian',
+    enabled: role === 'Tutor',
   })
   const guardianStudents = guardianStudentsQ.data ?? []
   const activeStudentId = guardianStudents.some(student => student.id === studentId)
@@ -98,7 +98,7 @@ function AcademicPortalContent({ role }: Props) {
   const guardianSectionsQ = useQuery({
     queryKey: ['my-academic', activeInstitutionId, 'guardian', activeStudentId, 'sections'],
     queryFn: () => apiRequest<Section[]>(`/my-academic/guardian/students/${activeStudentId}/sections`),
-    enabled: role === 'Guardian' && !!activeStudentId,
+    enabled: role === 'Tutor' && !!activeStudentId,
   })
   const studentFinanceQ = useQuery({
     queryKey: ['my-finance', activeInstitutionId, 'student', 'statement'],
@@ -108,7 +108,7 @@ function AcademicPortalContent({ role }: Props) {
   const guardianFinanceQ = useQuery({
     queryKey: ['my-finance', activeInstitutionId, 'guardian', activeStudentId, 'statement'],
     queryFn: () => apiRequest<FinancialStatement>(`/my-finance/guardian/students/${activeStudentId}/statement`),
-    enabled: role === 'Guardian' && !!activeStudentId,
+    enabled: role === 'Tutor' && !!activeStudentId,
   })
 
   const studentScheduleQ = useQuery({
@@ -124,7 +124,7 @@ function AcademicPortalContent({ role }: Props) {
   const guardianScheduleQ = useQuery({
     queryKey: ['my-academic', activeInstitutionId, 'guardian', activeStudentId, 'schedule'],
     queryFn: () => apiRequest<MySchedule[]>(`/my-academic/guardian/students/${activeStudentId}/schedule`),
-    enabled: role === 'Guardian' && !!activeStudentId,
+    enabled: role === 'Tutor' && !!activeStudentId,
   })
 
   const sections = useMemo(
@@ -134,16 +134,16 @@ function AcademicPortalContent({ role }: Props) {
   const activeSectionId = sections.some(section => section.id === sectionId)
     ? sectionId : sections[0]?.id ?? ''
 
-  const studentBase = role === 'Guardian' ? `/my-academic/guardian/students/${activeStudentId}/sections/${activeSectionId}` : `/my-academic/student/sections/${activeSectionId}`
+  const studentBase = role === 'Tutor' ? `/my-academic/guardian/students/${activeStudentId}/sections/${activeSectionId}` : `/my-academic/student/sections/${activeSectionId}`
   const resultsQ = useQuery({
     queryKey: ['my-academic', activeInstitutionId, role, activeStudentId, activeSectionId, 'results'],
     queryFn: () => apiRequest<StudentResult>(studentBase + '/results'),
-    enabled: role !== 'Teacher' && !!activeSectionId && (role !== 'Guardian' || !!activeStudentId),
+    enabled: role !== 'Teacher' && !!activeSectionId && (role !== 'Tutor' || !!activeStudentId),
   })
   const attendanceQ = useQuery({
     queryKey: ['my-academic', activeInstitutionId, role, activeStudentId, activeSectionId, 'attendance'],
     queryFn: () => apiRequest<Attendance>(studentBase + '/attendance'),
-    enabled: role !== 'Teacher' && !!activeSectionId && (role !== 'Guardian' || !!activeStudentId),
+    enabled: role !== 'Teacher' && !!activeSectionId && (role !== 'Tutor' || !!activeStudentId),
   })
 
   const teacherReportsQ = useQuery({
@@ -219,7 +219,7 @@ function AcademicPortalContent({ role }: Props) {
       {attendanceMutation.error && <p className="students-error" role="alert">{attendanceMutation.error instanceof Error ? attendanceMutation.error.message : 'No fue posible registrar la asistencia.'}</p>}
     </>}
 
-    {role === 'Guardian' && !isLoading && !error && <>
+    {role === 'Tutor' && !isLoading && !error && <>
       {guardianStudentsQ.data?.length ? <>
         <section className="students-form-panel"><div className="students-form-heading"><div><h2>Estudiantes vinculados</h2><p>Solo aparecen vínculos aprobados por la institución.</p></div></div><div className="portal-section-list">{guardianStudentsQ.data.map(student => <button key={student.id} className={student.id === activeStudentId ? 'portal-section portal-section-active' : 'portal-section'} onClick={() => { setStudentId(student.id); setSectionId('') }}><Users size={17} /><span><strong>{student.firstName} {student.lastName}</strong><small>{student.relationship}{student.isPrimary ? ' · Tutor principal' : ''}</small></span></button>)}</div></section>
         {guardianSectionsQ.data?.length ? <><section className="students-form-panel"><div className="students-form-heading"><div><h2>Asignaturas de {linkedStudent?.firstName}</h2><p>Selecciona una asignatura para consultar sus resultados y asistencia.</p></div></div><div className="portal-section-list">{guardianSectionsQ.data.map(section => <button key={section.id} className={section.id === activeSectionId ? 'portal-section portal-section-active' : 'portal-section'} onClick={() => setSectionId(section.id)}><BookOpen size={17} /><span><strong><SectionLabel section={section} /></strong><small>{section.code}</small></span></button>)}</div></section>{activeSectionId && <><section className="stats-grid"><Metric label="Resultado acumulado" value={resultsQ.data?.weightedScore == null ? '—' : `${resultsQ.data.weightedScore.toFixed(2)}%`} detail={resultsQ.data ? `${resultsQ.data.gradesCount} calificaciones publicadas` : 'Sin calificaciones publicadas'} /><Metric label="Asistencia" value={attendanceQ.data?.attendanceRate == null ? '—' : `${attendanceQ.data.attendanceRate.toFixed(1)}%`} detail={attendanceQ.data ? `${attendanceQ.data.presentCount} presentes · ${attendanceQ.data.absentCount} ausencias` : 'Sin registros de asistencia'} /><Metric label="Registros de asistencia" value={String(attendanceQ.data?.totalRecords ?? 0)} detail="En esta asignatura" /></section>{resultsQ.data && <EvaluationHistory evaluations={resultsQ.data.evaluations} />}</>}</> : <div className="students-empty"><div><CalendarCheck2 size={22} /></div><strong>No hay asignaturas activas</strong><p>Este estudiante aún no tiene matrículas activas para consultar.</p></div>}

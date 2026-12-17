@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -142,7 +142,7 @@ namespace EduNation.Application.Tests.Infrastructure
                 }
             }
 
-            var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Guardian", "TestOperator" };
+            var roleNames = new[] { "Owner", "Admin", "Coordinator", "Teacher", "Student", "Tutor", "TestOperator" };
             var roles = new Dictionary<string, InstitutionRole>(StringComparer.OrdinalIgnoreCase);
             foreach (var roleName in roleNames)
             {

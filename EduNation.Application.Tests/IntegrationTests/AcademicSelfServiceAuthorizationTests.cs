@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using EduNation.Application.Tests.Infrastructure;
@@ -26,7 +26,7 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
         var testOperatorRole = await db.InstitutionRoles.SingleAsync(item =>
             item.InstitutionId == InstitutionId && item.NormalizedName == "TESTOPERATOR");
 
-        foreach (var roleName in new[] { "Student", "Teacher", "Guardian" })
+        foreach (var roleName in new[] { "Student", "Teacher", "Tutor" })
         {
             var targetRole = await db.InstitutionRoles.SingleAsync(item =>
                 item.InstitutionId == InstitutionId && item.NormalizedName == roleName.ToUpperInvariant());
@@ -40,7 +40,7 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             {
                 "Student" => "Student",
                 "Teacher" => "Teacher",
-                "Guardian" => "Guardian",
+                "Tutor" => "Tutor",
                 _ => "Staff"
             };
             await db.SaveChangesAsync();
@@ -164,7 +164,7 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
             {
                 "Student" => "Student",
                 "Teacher" => "Teacher",
-                "Guardian" => "Guardian",
+                "Tutor" => "Tutor",
                 _ => "Staff"
             };
             await db.SaveChangesAsync();
@@ -189,8 +189,8 @@ public sealed class AcademicSelfServiceAuthorizationTests : IClassFixture<Custom
                 Assert.Equal(HttpStatusCode.NotFound, anotherStudentSection.StatusCode);
             }
 
-            await SwitchRoleAsync("Guardian");
-            using (var guardianClient = _factory.CreateAuthenticatedClient("Guardian", InstitutionId))
+            await SwitchRoleAsync("Tutor");
+            using (var guardianClient = _factory.CreateAuthenticatedClient("Tutor", InstitutionId))
             {
                 using var linkedStudents = await guardianClient.GetAsync("/api/my-academic/guardian/students");
                 using var unapprovedSchedule = await guardianClient.GetAsync(

@@ -52,7 +52,7 @@ var requiredAllowedLoginEmails = new HashSet<string>(StringComparer.OrdinalIgnor
     "coordinator@access.edunation.test",
     "teacher@access.edunation.test",
     "student@access.edunation.test",
-    "guardian@access.edunation.test"
+    "tutor@access.edunation.test"
 };
 if ((isProduction || isDemo)
     && (allowedLoginEmails.Length != requiredAllowedLoginEmails.Count

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/tools/">
+    <Project Path="tools/EduNation.AccountRotation/EduNation.AccountRotation.csproj" />
     <Project Path="tools/EduNation.TestDataSeeder/EduNation.TestDataSeeder.csproj" />
   </Folder>
   <Project Path="EduNation.API/EduNation.API.csproj" />

@@ -25,7 +25,8 @@ public class UserInstitution
         {
             "STUDENT" => "Student",
             "TEACHER" => "Teacher",
-            "GUARDIAN" or "PARENT" => "Guardian",
+            "TUTOR" => "Tutor",
+            "GUARDIAN" or "PARENT" => "Tutor",
             _ => "Staff"
         };
         Status = MembershipStatus.Active;
