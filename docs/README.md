@@ -15,6 +15,7 @@ Este índice organiza la documentación técnica y operativa del repositorio. El
 - [Tarea 2 — reportes académicos y mensajería](audits/EduNation-task2-implementation-2026-12-14.md): alcance, reglas funcionales y validación de los módulos entregados.
 - [Cierre final de la Tarea 3 — 16/12/2026](audits/EduNation-task3-final-2026-12-16.md): despliegue actual, backup verificado, Newman, suites automatizadas, límites de seguridad y estado final.
 - [Validación de aislamiento multiinstitucional - 17/12/2026](audits/EduNation-tenant-isolation-validation-2026-12-17.md): pruebas dirigidas de tenancy, roles, MFA, E2E y límites de esta ronda.
+- [Publicación y smoke test - 17/12/2026](audits/EduNation-release-2026-12-17.md): commit, paquete MonsterASP, extracción y comprobaciones HTTP posteriores.
 - [Auditoría histórica de despliegue de la Tarea 3 — 14/12/2026](audits/EduNation-task3-deployment-2026-12-14.md): contexto de la publicación anterior.
 
 ## Estado funcional de la entrega

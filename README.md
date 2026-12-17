@@ -8,6 +8,7 @@ EduNation es una plataforma de gestión educativa multiinstitución. El backend 
 - [Auditoría de la Tarea 2](docs/audits/EduNation-task2-implementation-2026-12-14.md).
 - [Cierre final de la Tarea 3 — 16/12/2026](docs/audits/EduNation-task3-final-2026-12-16.md).
 - [Validación de aislamiento multiinstitucional - 17/12/2026](docs/audits/EduNation-tenant-isolation-validation-2026-12-17.md).
+- [Publicación y smoke test - 17/12/2026](docs/audits/EduNation-release-2026-12-17.md).
 - [Auditoría histórica de despliegue de la Tarea 3 — 14/12/2026](docs/audits/EduNation-task3-deployment-2026-12-14.md).
 - [Configuración de producción](docs/deployment/production-configuration.md).
 - [Lista de preparación para producción](docs/deployment/production-readiness-checklist.md).
