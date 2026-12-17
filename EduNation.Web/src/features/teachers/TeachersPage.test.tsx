@@ -44,6 +44,7 @@ describe('TeachersPage', () => {
     renderTeachersPage()
     expect(await screen.findByText('Carlos Gómez')).toBeInTheDocument()
     expect(screen.getByText('carlos@example.com')).toBeInTheDocument()
+    expect(screen.getByText('carlos@example.com').closest('td')).toHaveAttribute('data-label', 'Correo electrónico')
     expect(screen.getByText('+1 809 555 0101')).toBeInTheDocument()
   })
 

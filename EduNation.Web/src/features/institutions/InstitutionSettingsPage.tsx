@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Building2, CalendarDays, Save, ShieldCheck, Users } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Building2, CalendarDays, CheckCircle2, Globe2, Mail, Phone, Save, ShieldCheck, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/auth-context'
 import { getInstitutionProfile, updateInstitutionProfile, type InstitutionProfile, type UpdateInstitutionProfileInput } from './institution-settings-api'
@@ -63,19 +63,16 @@ export function InstitutionSettingsPage() {
   }
 
   if (!institutionId) {
-    return <div className="students-page"><section className="students-state">Selecciona una institución para consultar su configuración.</section></div>
+    return <div className="students-page institution-settings-page"><section className="students-state">Selecciona una institución para consultar su configuración.</section></div>
   }
 
   const profile = profileQuery.data
 
   return (
-    <div className="students-page">
-      <section className="students-heading">
-        <div>
-          <p className="eyebrow">ADMINISTRACIÓN INSTITUCIONAL</p>
-          <h1>Configuración</h1>
-          <p className="students-subtitle">Mantén actualizados los datos generales y de contacto de tu institución.</p>
-        </div>
+    <div className="students-page institution-settings-page">
+      <section className="students-heading institution-settings-heading">
+        <div><p className="eyebrow">ADMINISTRACIÓN INSTITUCIONAL</p><h1>Configuración</h1><p className="students-subtitle">Administra la identidad, los datos de contacto y las herramientas de tu institución.</p></div>
+        <span className="settings-heading-icon"><Building2 size={22} /></span>
       </section>
 
       {profileQuery.isPending && <div className="students-state">Cargando información institucional…</div>}
@@ -83,67 +80,46 @@ export function InstitutionSettingsPage() {
 
       {profile && <>
         <section className="students-form-panel institution-profile-panel">
-          <div className="students-form-heading">
-            <div><h2>{profile.name}</h2><p>Información general de la institución</p></div>
+          <div className="institution-profile-banner">
+            <span className="institution-profile-avatar"><Building2 size={24} /></span>
+            <div className="institution-profile-title"><span className="settings-section-kicker">PERFIL INSTITUCIONAL</span><h2>{profile.name}</h2><p>Identidad y registro de la institución en EduNation</p></div>
             <span className={'student-status ' + (profile.isActive ? 'student-status-active' : '')}>{profile.isActive ? 'Activa' : 'Inactiva'}</span>
           </div>
           <div className="institution-profile-grid">
             <div><span>Código institucional</span><strong>{profile.code}</strong></div>
             <div><span>Fecha de registro</span><strong><CalendarDays size={15} />{new Intl.DateTimeFormat('es-DO', { dateStyle: 'long' }).format(new Date(profile.createdAt))}</strong></div>
           </div>
-          <p className="institution-note"><Building2 size={15} /> El código institucional es un identificador permanente y no se modifica desde esta pantalla.</p>
+          <p className="institution-note"><ShieldCheck size={15} /> El código institucional es un identificador permanente y no se modifica desde esta pantalla.</p>
         </section>
 
-        <section className="students-form-panel">
-          <div className="students-form-heading">
-            <div><h2>Datos generales y de contacto</h2><p>Estos datos identifican a la institución y permiten que las familias sepan cómo comunicarse con ella.</p></div>
-          </div>
+        <section className="students-form-panel institution-settings-form-panel">
+          <div className="students-form-heading institution-settings-form-heading"><div><span className="settings-section-kicker">INFORMACIÓN PÚBLICA</span><h2>Datos generales y de contacto</h2><p>Mantén actualizada la información que identifica a tu institución y facilita la comunicación con las familias.</p></div><span className="settings-form-icon"><Building2 size={19} /></span></div>
           <form className="students-form institution-profile-form" onSubmit={event => {
             event.preventDefault()
             setMessage('')
             updateMutation.mutate()
           }}>
-            <label>Nombre de la institución
-              <input value={form.name} onChange={event => updateField('name', event.target.value)} required maxLength={150} />
-            </label>
-            <label>Correo institucional
-              <input type="email" value={form.contactEmail ?? ''} onChange={event => updateField('contactEmail', event.target.value)} maxLength={254} placeholder="contacto@institucion.edu" />
-            </label>
-            <label>Teléfono
-              <input type="tel" value={form.phone ?? ''} onChange={event => updateField('phone', event.target.value)} maxLength={30} placeholder="+1 809 000 0000" />
-            </label>
-            <label>Sitio web
-              <input type="url" value={form.website ?? ''} onChange={event => updateField('website', event.target.value)} maxLength={200} placeholder="https://www.institucion.edu" />
-            </label>
-            <label className="institution-profile-address">Dirección
-              <input value={form.address ?? ''} onChange={event => updateField('address', event.target.value)} maxLength={250} />
-            </label>
-            <label>Ciudad
-              <input value={form.city ?? ''} onChange={event => updateField('city', event.target.value)} maxLength={100} />
-            </label>
-            <label>Provincia / Estado
-              <input value={form.province ?? ''} onChange={event => updateField('province', event.target.value)} maxLength={100} />
-            </label>
-            <label>País
-              <input value={form.country ?? ''} onChange={event => updateField('country', event.target.value)} maxLength={100} />
-            </label>
-            {message && <p className="students-success institution-profile-message" role="status">{message}</p>}
+            <label><span>Nombre de la institución</span><input value={form.name} onChange={event => updateField('name', event.target.value)} required maxLength={150} /></label>
+            <label><span>Correo institucional</span><input aria-label="Correo institucional" type="email" value={form.contactEmail ?? ''} onChange={event => updateField('contactEmail', event.target.value)} maxLength={254} placeholder="contacto@institucion.edu" /><small><Mail size={12} /> Correo de contacto oficial</small></label>
+            <label><span>Teléfono</span><input aria-label="Teléfono" type="tel" value={form.phone ?? ''} onChange={event => updateField('phone', event.target.value)} maxLength={30} placeholder="+1 809 000 0000" /><small><Phone size={12} /> Línea de atención institucional</small></label>
+            <label><span>Sitio web</span><input aria-label="Sitio web" type="url" value={form.website ?? ''} onChange={event => updateField('website', event.target.value)} maxLength={200} placeholder="https://www.institucion.edu" /><small><Globe2 size={12} /> Dirección web pública</small></label>
+            <label className="institution-profile-address"><span>Dirección</span><input value={form.address ?? ''} onChange={event => updateField('address', event.target.value)} maxLength={250} placeholder="Calle, número y sector" /></label>
+            <label><span>Ciudad</span><input value={form.city ?? ''} onChange={event => updateField('city', event.target.value)} maxLength={100} /></label>
+            <label><span>Provincia / Estado</span><input value={form.province ?? ''} onChange={event => updateField('province', event.target.value)} maxLength={100} /></label>
+            <label><span>País</span><input value={form.country ?? ''} onChange={event => updateField('country', event.target.value)} maxLength={100} /></label>
+            {message && <p className="students-success institution-profile-message" role="status"><CheckCircle2 size={16} />{message}</p>}
             {updateMutation.isError && <p className="students-error institution-profile-message" role="alert">{updateMutation.error.message}</p>}
-            <div className="students-form-actions institution-profile-actions">
-              <button className="primary-button" type="submit" disabled={updateMutation.isPending || !form.name.trim()}>
-                <Save size={16} /> {updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}
-              </button>
-            </div>
+            <div className="students-form-actions institution-profile-actions"><button className="primary-button" type="submit" disabled={updateMutation.isPending || !form.name.trim()}><Save size={16} /> {updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}</button></div>
           </form>
         </section>
       </>}
 
-      <section className="students-list-panel">
-        <div className="students-list-toolbar"><div><h2>Herramientas de administración</h2><p>Gestiona las áreas principales de tu institución.</p></div></div>
+      <section className="students-list-panel institution-tools-panel">
+        <div className="students-list-toolbar"><div><span className="settings-section-kicker">ACCESOS RÁPIDOS</span><h2>Herramientas de administración</h2><p>Accede a las áreas que completan la gestión de tu institución.</p></div></div>
         <div className="institution-settings-links">
-          <Link to="/academics/settings"><BookOpen size={20} /><span><strong>Estructura académica</strong><small>Campus, niveles educativos, grados y asignaturas.</small></span></Link>
-          <Link to="/institution/members"><Users size={20} /><span><strong>Miembros y accesos</strong><small>Invitaciones, miembros, asignaciones y titularidad.</small></span></Link>
-          <Link to="/institution/roles"><ShieldCheck size={20} /><span><strong>Roles y permisos</strong><small>Crea perfiles institucionales y configura sus permisos.</small></span></Link>
+          <Link to="/academics/settings"><span className="settings-tool-icon"><BookOpen size={20} /></span><span><strong>Estructura académica</strong><small>Campus, niveles educativos, grados y asignaturas.</small></span><ArrowUpRight size={17} /></Link>
+          <Link to="/institution/members"><span className="settings-tool-icon"><Users size={20} /></span><span><strong>Miembros y accesos</strong><small>Invitaciones, miembros, asignaciones y titularidad.</small></span><ArrowUpRight size={17} /></Link>
+          <Link to="/institution/roles"><span className="settings-tool-icon"><ShieldCheck size={20} /></span><span><strong>Roles y permisos</strong><small>Crea perfiles institucionales y configura sus permisos.</small></span><ArrowUpRight size={17} /></Link>
         </div>
       </section>
     </div>

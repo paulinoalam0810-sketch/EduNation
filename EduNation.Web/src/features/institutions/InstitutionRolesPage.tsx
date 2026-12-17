@@ -15,19 +15,75 @@ import {
   type InstitutionRole,
 } from './institution-roles-api'
 
+// Keep these client-side restrictions in sync with InstitutionRolesController.
 const ownerProtectedPermissions = new Set([
-  'institution.members.read', 'institution.members.manage', 'institution.settings.manage', 'roles.read', 'roles.manage', 'audit.read',
+  'institution.members.read', 'institution.members.manage', 'institution.settings.manage',
+  'roles.read', 'roles.manage', 'audit.read', 'documents.read', 'documents.manage',
+  'privacy.manage', 'messages.read', 'messages.send',
 ])
+const adminRequiredPermissions = new Set(['institution.settings.manage', 'privacy.manage'])
 const learnerRestrictedPermissions = new Set([
   'students.read', 'students.manage', 'teachers.read', 'teachers.manage', 'courses.read', 'courses.manage',
   'enrollments.read', 'enrollments.manage', 'attendance.read', 'attendance.manage', 'grades.read', 'grades.manage',
-  'institution.members.read', 'institution.members.manage', 'roles.read', 'roles.manage', 'audit.read',
+  'academic-periods.read', 'academic-periods.manage', 'finance.read', 'finance.settings.manage',
+  'finance.charges.manage', 'finance.payments.record', 'finance.adjustments.approve',
+  'institution.settings.manage', 'institution.members.read', 'institution.members.manage',
+  'roles.read', 'roles.manage', 'audit.read', 'documents.read', 'documents.manage', 'privacy.manage',
+  'messages.read', 'messages.send',
 ])
 const teacherRestrictedPermissions = new Set([
   'students.read', 'students.manage', 'teachers.read', 'teachers.manage', 'enrollments.read', 'enrollments.manage',
-  'attendance.read', 'attendance.manage', 'grades.read', 'grades.manage', 'institution.members.read',
-  'institution.members.manage', 'roles.read', 'roles.manage', 'audit.read',
+  'attendance.read', 'attendance.manage', 'grades.read', 'grades.manage', 'academic-periods.read',
+  'academic-periods.manage', 'finance.read', 'finance.settings.manage', 'finance.charges.manage',
+  'finance.payments.record', 'finance.adjustments.approve', 'institution.settings.manage',
+  'institution.members.read', 'institution.members.manage', 'roles.read', 'roles.manage', 'audit.read',
+  'documents.read', 'documents.manage', 'privacy.manage',
 ])
+const systemRoleDescriptions: Record<string, string> = {
+  Owner: 'Propietario de la institución. Conserva el control institucional y los permisos críticos.',
+  Admin: 'Administra la operación institucional, los miembros, la configuración y la privacidad.',
+  Coordinator: 'Coordina la operación académica y las tareas que la institución le autorice.',
+  Teacher: 'Docente con acceso limitado a las funciones académicas que tenga habilitadas.',
+  Student: 'Estudiante. No puede recibir permisos administrativos ni acceso académico global.',
+  Guardian: 'Tutor o responsable. No puede recibir permisos administrativos ni acceso académico global.',
+}
+const permissionLabels: Record<string, { name: string; description: string }> = {
+  'academic-periods.manage': { name: 'Gestionar períodos académicos', description: 'Crear, modificar y administrar períodos académicos.' },
+  'academic-periods.read': { name: 'Consultar períodos académicos', description: 'Consultar los períodos académicos de la institución.' },
+  'attendance.manage': { name: 'Gestionar asistencia', description: 'Registrar y modificar la asistencia.' },
+  'attendance.read': { name: 'Consultar asistencia', description: 'Consultar los registros de asistencia.' },
+  'courses.manage': { name: 'Gestionar cursos y secciones', description: 'Crear y administrar cursos y secciones.' },
+  'courses.read': { name: 'Consultar cursos y secciones', description: 'Consultar la oferta académica y sus secciones.' },
+  'enrollments.manage': { name: 'Gestionar matrículas', description: 'Crear y administrar matrículas.' },
+  'enrollments.read': { name: 'Consultar matrículas', description: 'Consultar las matrículas de la institución.' },
+  'grades.manage': { name: 'Gestionar calificaciones', description: 'Registrar y modificar calificaciones.' },
+  'grades.read': { name: 'Consultar calificaciones', description: 'Consultar calificaciones de estudiantes.' },
+  'students.manage': { name: 'Gestionar estudiantes', description: 'Crear, actualizar y administrar estudiantes.' },
+  'students.read': { name: 'Consultar estudiantes', description: 'Consultar los expedientes de estudiantes.' },
+  'teachers.manage': { name: 'Gestionar docentes', description: 'Crear, actualizar y administrar docentes.' },
+  'teachers.read': { name: 'Consultar docentes', description: 'Consultar los perfiles de docentes.' },
+  'messages.send': { name: 'Enviar mensajes internos', description: 'Iniciar conversaciones y enviar mensajes internos.' },
+  'messages.read': { name: 'Consultar mensajería', description: 'Acceder a las conversaciones en las que participa el usuario.' },
+  'documents.read': { name: 'Consultar documentos', description: 'Consultar documentos institucionales autorizados.' },
+  'documents.manage': { name: 'Gestionar documentos', description: 'Cargar y eliminar lógicamente documentos institucionales.' },
+  'finance.adjustments.approve': { name: 'Aprobar ajustes financieros', description: 'Autorizar descuentos, becas y exoneraciones.' },
+  'finance.settings.manage': { name: 'Configurar finanzas', description: 'Configurar moneda y parámetros financieros.' },
+  'finance.read': { name: 'Consultar finanzas', description: 'Consultar cargos, pagos, recibos y estados de cuenta.' },
+  'finance.charges.manage': { name: 'Gestionar cargos', description: 'Crear conceptos de cobro y cargos estudiantiles.' },
+  'finance.payments.record': { name: 'Registrar pagos', description: 'Registrar pagos presenciales y emitir recibos.' },
+  'institution.members.manage': { name: 'Gestionar miembros', description: 'Invitar, administrar y controlar accesos de miembros.' },
+  'institution.settings.manage': { name: 'Gestionar configuración institucional', description: 'Editar el perfil y los datos de contacto de la institución.' },
+  'institution.members.read': { name: 'Consultar miembros', description: 'Consultar las cuentas asociadas a la institución.' },
+  'privacy.manage': { name: 'Gestionar privacidad', description: 'Atender solicitudes y configurar políticas de conservación.' },
+  'roles.manage': { name: 'Gestionar roles y permisos', description: 'Crear roles y administrar sus permisos.' },
+  'audit.read': { name: 'Consultar auditoría', description: 'Consultar el historial de auditoría institucional.' },
+  'roles.read': { name: 'Consultar roles y permisos', description: 'Consultar los roles y el catálogo de permisos.' },
+}
+const categoryLabels: Record<string, string> = {
+  Academic: 'Académico', Communication: 'Comunicación', Institution: 'Institución',
+  Security: 'Seguridad', Finance: 'Finanzas', Documentos: 'Documentos',
+  Privacidad: 'Privacidad', Otros: 'Otros',
+}
 
 export function InstitutionRolesPage() {
   const { user } = useAuth()
@@ -88,11 +144,15 @@ export function InstitutionRolesPage() {
     },
   })
 
-  const activePermissions = selectedPermissions ?? rolePermissionsQuery.data ?? []
+  const requiredPermissions = selectedRole?.name === 'Owner'
+    ? ownerProtectedPermissions
+    : selectedRole?.name === 'Admin' ? adminRequiredPermissions : new Set<string>()
+  const activePermissions = [...new Set([...(selectedPermissions ?? rolePermissionsQuery.data ?? []), ...requiredPermissions])]
   const permissionsMutation = useMutation({
     mutationFn: () => replaceRolePermissions(institutionId, selectedRole!.id, activePermissions),
     onSuccess: async () => {
       await refresh()
+      setSelectedPermissions(null)
       setMessage('Permisos guardados correctamente.')
     },
   })
@@ -173,9 +233,9 @@ export function InstitutionRolesPage() {
           : rolesQuery.data?.length ? <div className="students-table-wrap">
             <table className="students-table"><thead><tr><th>Rol</th><th>Tipo</th><th>Acciones</th></tr></thead>
               <tbody>{rolesQuery.data.map(role => <tr key={role.id}>
-                <td><strong>{role.name}</strong>{role.description && <div className="academic-description">{role.description}</div>}</td>
-                <td>{role.isSystem ? 'Estándar del sistema' : 'Personalizado'}</td>
-                <td><div className="student-row-actions">
+                <td data-label="Rol"><strong>{role.name}</strong>{(role.isSystem ? systemRoleDescriptions[role.name] : role.description) && <div className="academic-description">{role.isSystem ? systemRoleDescriptions[role.name] : role.description}</div>}</td>
+                <td data-label="Tipo">{role.isSystem ? 'Estándar del sistema' : 'Personalizado'}</td>
+                <td data-label="Acciones"><div className="student-row-actions institution-role-actions">
                   <button onClick={() => selectRole(role)} aria-label={'Configurar permisos de ' + role.name}><Shield size={15} /> Permisos</button>
                   {!role.isSystem && <>
                     <button onClick={() => startEdit(role)} aria-label={'Editar ' + role.name}>Editar</button>
@@ -197,16 +257,15 @@ export function InstitutionRolesPage() {
         {rolePermissionsQuery.isPending || permissionsQuery.isPending ? <div className="students-state">Cargando permisos…</div>
           : <div className="institution-permission-groups">
             {groupedPermissions.map(([category, permissions]) => <fieldset className="institution-permission-group" key={category}>
-              <legend>{category}</legend>
+              <legend>{categoryLabels[category] ?? category}</legend>
               {permissions?.map(permission => {
-                const isInstitutionSettingsPermission = permission.code === 'institution.settings.manage'
-                const isLocked = (selectedRole.name === 'Owner' && ownerProtectedPermissions.has(permission.code))
-                  || (selectedRole.name === 'Admin' && isInstitutionSettingsPermission)
+                const isLocked = requiredPermissions.has(permission.code)
+                  || (selectedRole.name === 'Owner' && ownerProtectedPermissions.has(permission.code))
+                  || (selectedRole.name === 'Admin' && adminRequiredPermissions.has(permission.code))
                   || (['Student', 'Guardian'].includes(selectedRole.name) && learnerRestrictedPermissions.has(permission.code))
                   || (selectedRole.name === 'Teacher' && teacherRestrictedPermissions.has(permission.code))
                 return <label className="institution-role-option" key={permission.code}>
-                  <input type="checkbox" checked={activePermissions.includes(permission.code)
-                    || (['Owner', 'Admin'].includes(selectedRole.name) && isInstitutionSettingsPermission)}
+                  <input type="checkbox" checked={activePermissions.includes(permission.code)}
                     disabled={permissionsMutation.isPending || isLocked}
                     onChange={event => setSelectedPermissions(current => {
                       const currentPermissions = current ?? rolePermissionsQuery.data ?? []
@@ -214,7 +273,7 @@ export function InstitutionRolesPage() {
                         ? [...currentPermissions, permission.code]
                         : currentPermissions.filter(code => code !== permission.code)
                     })} />
-                  <span><strong>{permission.name}</strong><small>{permission.description || permission.code}</small></span>
+                  <span><strong>{permissionLabels[permission.code]?.name ?? permission.name}</strong><small>{permissionLabels[permission.code]?.description ?? permission.description ?? permission.code}</small></span>
                   <small>{isLocked ? 'Protegido por política' : permission.code}</small>
                 </label>
               })}

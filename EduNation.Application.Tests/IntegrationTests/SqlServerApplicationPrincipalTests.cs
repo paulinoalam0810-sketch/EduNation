@@ -276,6 +276,43 @@ public sealed class SqlServerApplicationPrincipalTests
     }
 
 [SqlServerApplicationPrincipalFact]
+    public async Task ApplicationPrincipal_ShouldHaveMinimalInstitutionMessagingPermissions()
+    {
+        var connectionString = Environment.GetEnvironmentVariable(ConnectionStringEnvironmentVariable)
+            ?? throw new InvalidOperationException($"{ConnectionStringEnvironmentVariable} is required for this integration test.");
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await AssumeApplicationPrincipalAsync(connection);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversations', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversations', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversations', 'OBJECT', 'UPDATE', 'LastMessageAt', 'COLUMN'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversations', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversations', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversationParticipants', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversationParticipants', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversationParticipants', 'OBJECT', 'UPDATE', 'LastReadAt', 'COLUMN'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversationParticipants', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionConversationParticipants', 'OBJECT', 'ALTER'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionMessages', 'OBJECT', 'SELECT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionMessages', 'OBJECT', 'INSERT'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionMessages', 'OBJECT', 'UPDATE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionMessages', 'OBJECT', 'DELETE'),
+                HAS_PERMS_BY_NAME('dbo.InstitutionMessages', 'OBJECT', 'ALTER');
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        var expected = new[] { 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0 };
+        for (var ordinal = 0; ordinal < expected.Length; ordinal++)
+            Assert.Equal(expected[ordinal], reader.GetInt32(ordinal));
+    }
+
+    [SqlServerApplicationPrincipalFact]
     public async Task ApplicationPrincipal_ShouldNotReadMigrationHistoryOrAlterTables()
     {
         var connectionString = Environment.GetEnvironmentVariable(ConnectionStringEnvironmentVariable);

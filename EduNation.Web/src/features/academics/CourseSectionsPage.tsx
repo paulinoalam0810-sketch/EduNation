@@ -177,14 +177,14 @@ function CourseSectionsPageContent() {
               <thead><tr><th>Sección</th><th>Asignatura</th><th>Curso</th><th>Período</th><th>Docente</th><th>Capacidad</th><th>Estado</th><th>Acciones</th></tr></thead>
               <tbody>{visibleSections.map((section) => (
                 <tr key={section.id}>
-                  <td><strong>{section.name || section.code}</strong><div className="academic-description">{section.code}</div></td>
-                  <td>{labelFor(subjects, section.institutionSubjectId, (item) => item.displayName)}</td>
-                  <td>{labelFor(courses, section.courseId, (item) => item.name)}</td>
-                  <td>{labelFor(periods, section.academicPeriodId, (item) => item.name)}</td>
-                  <td>{section.teacherId ? labelFor(teachers, section.teacherId, (item) => `${item.firstName} ${item.lastName}`) : 'Sin asignar'}</td>
-                  <td>{section.capacity}</td>
-                  <td><span className={section.isActive ? 'student-status student-status-active' : 'student-status'}>{section.isActive ? 'Activa' : 'Inactiva'}</span></td>
-                  <td><div className="student-row-actions">
+                  <td data-label="Sección"><strong>{section.name || section.code}</strong><div className="academic-description">{section.code}</div></td>
+                  <td data-label="Asignatura">{labelFor(subjects, section.institutionSubjectId, (item) => item.displayName)}</td>
+                  <td data-label="Curso">{labelFor(courses, section.courseId, (item) => item.name)}</td>
+                  <td data-label="Período">{labelFor(periods, section.academicPeriodId, (item) => item.name)}</td>
+                  <td data-label="Docente">{section.teacherId ? labelFor(teachers, section.teacherId, (item) => `${item.firstName} ${item.lastName}`) : 'Sin asignar'}</td>
+                  <td data-label="Capacidad">{section.capacity}</td>
+                  <td data-label="Estado"><span className={section.isActive ? 'student-status student-status-active' : 'student-status'}>{section.isActive ? 'Activa' : 'Inactiva'}</span></td>
+                  <td data-label="Acciones"><div className="student-row-actions">
                     <button aria-label={`Editar ${section.name || section.code}`} onClick={() => openEdit(section)}><Pencil size={15} /></button>
                     {section.isActive && <button aria-label={`Desactivar ${section.name || section.code}`} disabled={deactivateMutation.isPending} onClick={() => confirmDeactivate(section)}><Trash2 size={15} /></button>}
                   </div></td>

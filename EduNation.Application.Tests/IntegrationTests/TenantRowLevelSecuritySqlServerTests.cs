@@ -383,7 +383,10 @@ public sealed class TenantRowLevelSecuritySqlServerTests
             while (await reader.ReadAsync()) protectedTables.Add(reader.GetString(0));
         }
 
-        Assert.Equal(36, protectedTables.Count);
+        Assert.Equal(39, protectedTables.Count);
+        Assert.Contains("InstitutionConversations", protectedTables);
+        Assert.Contains("InstitutionConversationParticipants", protectedTables);
+        Assert.Contains("InstitutionMessages", protectedTables);
         Assert.Contains("FeeConcepts", protectedTables);
         Assert.Contains("InstitutionFinanceSettings", protectedTables);
         Assert.Contains("StudentCharges", protectedTables);

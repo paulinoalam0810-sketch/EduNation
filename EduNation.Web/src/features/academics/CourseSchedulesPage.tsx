@@ -197,13 +197,13 @@ function CourseSchedulesPageContent() {
               <tbody>
                 {schedules.map(schedule => (
                   <tr key={schedule.id}>
-                    <td><strong>{sectionLabel(schedule)}</strong><small>{schedule.academicPeriodName}</small></td>
-                    <td>{days[schedule.dayOfWeek] ?? '—'}</td>
-                    <td>{timeInputValue(schedule.startTime)} – {timeInputValue(schedule.endTime)}</td>
-                    <td>{schedule.teacherName ?? 'Sin asignar'}</td>
-                    <td>{[schedule.campusName, schedule.location].filter(Boolean).join(' · ') || '—'}</td>
-                    <td>{deliveryModes[schedule.deliveryMode] ?? '—'}</td>
-                    <td><div className="student-row-actions"><button className="students-icon-button" aria-label={`Editar horario ${schedule.sectionCode}`} onClick={() => openEdit(schedule)}><Pencil size={16} /></button><button className="students-icon-button students-icon-danger" aria-label={`Desactivar horario ${schedule.sectionCode}`} disabled={deactivateMutation.isPending} onClick={() => confirmDeactivate(schedule)}><Trash2 size={16} /></button></div></td>
+                    <td data-label="Sección"><strong>{sectionLabel(schedule)}</strong><small>{schedule.academicPeriodName}</small></td>
+                    <td data-label="Día">{days[schedule.dayOfWeek] ?? '—'}</td>
+                    <td data-label="Horario">{timeInputValue(schedule.startTime)} – {timeInputValue(schedule.endTime)}</td>
+                    <td data-label="Docente">{schedule.teacherName ?? 'Sin asignar'}</td>
+                    <td data-label="Ubicación">{[schedule.campusName, schedule.location].filter(Boolean).join(' · ') || '—'}</td>
+                    <td data-label="Modalidad">{deliveryModes[schedule.deliveryMode] ?? '—'}</td>
+                    <td data-label="Acciones"><div className="student-row-actions"><button className="students-icon-button" aria-label={`Editar horario ${schedule.sectionCode}`} onClick={() => openEdit(schedule)}><Pencil size={16} /></button><button className="students-icon-button students-icon-danger" aria-label={`Desactivar horario ${schedule.sectionCode}`} disabled={deactivateMutation.isPending} onClick={() => confirmDeactivate(schedule)}><Trash2 size={16} /></button></div></td>
                   </tr>
                 ))}
               </tbody>

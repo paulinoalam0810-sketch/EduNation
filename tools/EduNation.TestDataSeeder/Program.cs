@@ -227,7 +227,7 @@ foreach (var account in accounts)
 Console.WriteLine($"Institution A: {institutionAId} ({institutionACode})");
 Console.WriteLine($"Institution B: {institutionBId} ({institutionBCode})");
 Console.WriteLine("Owner is a member of both institutions. Coordinator, Teacher, Student and Guardian belong only to institution A.");
-Console.WriteLine("Owner, Admin, Coordinator and SuperAdmin require MFA setup at login, as enforced by the application.");
+Console.WriteLine("Owner, Admin, Coordinator, SuperAdmin and Teacher require MFA in this test dataset because their effective permissions include sensitive actions; Student and Guardian do not.");
 
 static ServiceProvider CreateProvider(string connectionString, Guid? institutionId)
 {

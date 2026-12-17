@@ -239,11 +239,11 @@ export function InstitutionMembersPage() {
                   <thead><tr><th>Cuenta</th><th>Roles</th><th>Estado</th><th>Desde</th><th>Acciones</th></tr></thead>
                   <tbody>{visibleMembers.map(member => (
                     <tr key={member.userId}>
-                      <td><div className="student-name-cell"><span>{member.email.slice(0, 1).toUpperCase()}</span><strong>{member.email}</strong></div></td>
-                      <td>{member.roles.length ? member.roles.join(', ') : member.primaryRole}</td>
-                      <td><span className={member.status === 'Active' ? 'student-status student-status-active' : 'student-status'}>{statusLabel(member.status)}</span></td>
-                      <td>{formatDate(member.createdAt)}</td>
-                      <td><div className="student-row-actions">
+                      <td data-label="Cuenta"><div className="student-name-cell"><span>{member.email.slice(0, 1).toUpperCase()}</span><strong>{member.email}</strong></div></td>
+                      <td data-label="Roles">{member.roles.length ? member.roles.join(', ') : member.primaryRole}</td>
+                      <td data-label="Estado"><span className={member.status === 'Active' ? 'student-status student-status-active' : 'student-status'}>{statusLabel(member.status)}</span></td>
+                      <td data-label="Desde">{formatDate(member.createdAt)}</td>
+                      <td data-label="Acciones"><div className="student-row-actions">
                         <button aria-label={`Administrar roles de ${member.email}`} title="Administrar roles" disabled={member.status !== 'Active' || rolesQuery.isPending} onClick={() => { setSuccessMessage(''); const currentRole = (rolesQuery.data ?? []).find(role => role.name === member.primaryRole) ?? (rolesQuery.data ?? []).find(role => member.roles.includes(role.name)); setSelectedRoleIds(currentRole ? [currentRole.id] : []); setSelectedMember(member) }}><ShieldCheck size={15} /></button>
                         {member.status === 'Active' && <button aria-label={`Suspender ${member.email}`} title="Suspender acceso" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'suspend')}><UserX size={15} /></button>}
                         {member.status === 'Suspended' && <button aria-label={`Reactivar ${member.email}`} title="Reactivar acceso" disabled={statusMutation.isPending} onClick={() => confirmMemberAction(member, 'reactivate')}><Check size={15} /></button>}
@@ -267,10 +267,10 @@ export function InstitutionMembersPage() {
                   <thead><tr><th>Correo</th><th>Rol</th><th>Estado</th><th>Expira</th><th>Invitó</th><th>Acciones</th></tr></thead>
                   <tbody>{invitationsQuery.data.map(invitation => (
                     <tr key={invitation.id}>
-                      <td>{invitation.email}</td><td>{invitation.roleName}</td>
-                      <td><span className={invitation.status === 'Pending' ? 'student-status student-status-active' : 'student-status'}>{statusLabel(invitation.status, true)}</span></td>
-                      <td>{formatDate(invitation.expiresAt)}</td><td>{invitation.invitedByEmail}</td>
-                      <td>{invitation.status === 'Pending' && <div className="student-row-actions"><button aria-label={`Revocar invitación a ${invitation.email}`} title="Revocar invitación" disabled={revokeInvitationMutation.isPending} onClick={() => {
+                      <td data-label="Correo">{invitation.email}</td><td data-label="Rol">{invitation.roleName}</td>
+                      <td data-label="Estado"><span className={invitation.status === 'Pending' ? 'student-status student-status-active' : 'student-status'}>{statusLabel(invitation.status, true)}</span></td>
+                      <td data-label="Expira">{formatDate(invitation.expiresAt)}</td><td data-label="Invitó">{invitation.invitedByEmail}</td>
+                      <td data-label="Acciones">{invitation.status === 'Pending' && <div className="student-row-actions"><button aria-label={`Revocar invitación a ${invitation.email}`} title="Revocar invitación" disabled={revokeInvitationMutation.isPending} onClick={() => {
                         if (window.confirm(`¿Revocar la invitación enviada a ${invitation.email}?`)) revokeInvitationMutation.mutate(invitation.id)
                       }}><X size={15} /></button></div>}</td>
                     </tr>

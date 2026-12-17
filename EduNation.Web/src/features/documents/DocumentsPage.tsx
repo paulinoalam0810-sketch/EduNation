@@ -176,10 +176,10 @@ function DocumentsPageContent() {
                 <thead><tr><th>Documento</th><th>Categoría</th><th>Tamaño</th><th>Fecha</th><th>Acciones</th></tr></thead>
                 <tbody>{documentsQuery.data.map(item => (
                   <tr key={item.id}>
-                    <td><div className="documents-file-name"><FileText size={18} /><strong>{item.fileName}</strong></div></td>
-                    <td>{item.category}</td><td>{formatSize(item.length)}</td>
-                    <td>{formatDate(item.createdAt)}</td>
-                    <td><div className="documents-row-actions">
+                    <td data-label="Documento"><div className="documents-file-name"><FileText size={18} /><strong>{item.fileName}</strong></div></td>
+                    <td data-label="Categoría">{item.category}</td><td data-label="Tamaño">{formatSize(item.length)}</td>
+                    <td data-label="Fecha">{formatDate(item.createdAt)}</td>
+                    <td data-label="Acciones"><div className="documents-row-actions">
                       {!showDeleted && <button aria-label={`Descargar ${item.fileName}`} title="Descargar" onClick={() => void download(item)}><Download size={16} /></button>}
                       {!personalPortal && showDeleted && <button aria-label={`Restaurar ${item.fileName}`} title="Restaurar" disabled={restoreMutation.isPending} onClick={() => restoreMutation.mutate(item.id)}><ArchiveRestore size={16} /></button>}
                       {!personalPortal && !showDeleted && <button aria-label={`Historial de ${item.fileName}`} title="Historial" onClick={() => setSelectedHistoryId(value => value === item.id ? null : item.id)}><Clock3 size={16} /></button>}

@@ -189,11 +189,11 @@ function StudentsPageContent() {
                 <tbody>
                   {result.items.map((student) => (
                     <tr key={student.id}>
-                      <td><div className="student-name-cell"><span>{student.firstName.slice(0, 1)}{student.lastName.slice(0, 1)}</span><strong>{student.firstName} {student.lastName}</strong></div></td>
-                      <td>{student.email}</td>
-                      <td>{dateFormatter.format(new Date(`${student.dateOfBirth}T00:00:00Z`))}</td>
-                      <td><span className={student.isActive ? 'student-status student-status-active' : 'student-status'}>{student.isActive ? 'Activo' : 'Inactivo'}</span></td>
-                      <td><div className="student-row-actions"><button aria-label={`Ver documentos de ${student.firstName} ${student.lastName}`} title="Documentos" onClick={() => window.location.assign(`/documents?studentId=${student.id}`)}><FileText size={15} /></button><button aria-label={`Editar ${student.firstName} ${student.lastName}`} title="Editar" onClick={() => openEditForm(student)}><Pencil size={15} /></button>{student.isActive && <button aria-label={`Desactivar ${student.firstName} ${student.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(student)}><UserX size={15} /></button>}</div></td>
+                      <td data-label="Estudiante"><div className="student-name-cell"><span>{student.firstName.slice(0, 1)}{student.lastName.slice(0, 1)}</span><strong>{student.firstName} {student.lastName}</strong></div></td>
+                      <td data-label="Correo electrónico">{student.email}</td>
+                      <td data-label="Fecha de nacimiento">{dateFormatter.format(new Date(`${student.dateOfBirth}T00:00:00Z`))}</td>
+                      <td data-label="Estado"><span className={student.isActive ? 'student-status student-status-active' : 'student-status'}>{student.isActive ? 'Activo' : 'Inactivo'}</span></td>
+                      <td data-label="Acciones"><div className="student-row-actions"><button aria-label={`Ver documentos de ${student.firstName} ${student.lastName}`} title="Documentos" onClick={() => window.location.assign(`/documents?studentId=${student.id}`)}><FileText size={15} /></button><button aria-label={`Editar ${student.firstName} ${student.lastName}`} title="Editar" onClick={() => openEditForm(student)}><Pencil size={15} /></button>{student.isActive && <button aria-label={`Desactivar ${student.firstName} ${student.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(student)}><UserX size={15} /></button>}</div></td>
                     </tr>
                   ))}
                 </tbody>

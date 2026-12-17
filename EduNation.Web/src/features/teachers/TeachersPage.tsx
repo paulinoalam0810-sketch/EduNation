@@ -170,11 +170,11 @@ function TeachersPageContent() {
                 <tbody>
                   {result.items.map((teacher) => (
                     <tr key={teacher.id}>
-                      <td><div className="student-name-cell"><span>{teacher.firstName.slice(0, 1)}{teacher.lastName.slice(0, 1)}</span><strong>{teacher.firstName} {teacher.lastName}</strong></div></td>
-                      <td>{teacher.email}</td>
-                      <td>{teacher.phoneNumber || '—'}</td>
-                      <td><span className={teacher.isActive ? 'student-status student-status-active' : 'student-status'}>{teacher.isActive ? 'Activo' : 'Inactivo'}</span></td>
-                      <td><div className="student-row-actions"><button aria-label={`Ver documentos de ${teacher.firstName} ${teacher.lastName}`} title="Documentos" onClick={() => window.location.assign(`/documents?teacherId=${teacher.id}`)}><FileText size={15} /></button><button aria-label={`Editar ${teacher.firstName} ${teacher.lastName}`} title="Editar" onClick={() => openEditForm(teacher)}><Pencil size={15} /></button>{teacher.isActive && <button aria-label={`Desactivar ${teacher.firstName} ${teacher.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(teacher)}><UserX size={15} /></button>}</div></td>
+                      <td data-label="Docente"><div className="student-name-cell"><span>{teacher.firstName.slice(0, 1)}{teacher.lastName.slice(0, 1)}</span><strong>{teacher.firstName} {teacher.lastName}</strong></div></td>
+                      <td data-label="Correo electrónico">{teacher.email}</td>
+                      <td data-label="Teléfono">{teacher.phoneNumber || '-'}</td>
+                      <td data-label="Estado"><span className={teacher.isActive ? 'student-status student-status-active' : 'student-status'}>{teacher.isActive ? 'Activo' : 'Inactivo'}</span></td>
+                      <td data-label="Acciones"><div className="student-row-actions"><button aria-label={`Ver documentos de ${teacher.firstName} ${teacher.lastName}`} title="Documentos" onClick={() => window.location.assign(`/documents?teacherId=${teacher.id}`)}><FileText size={15} /></button><button aria-label={`Editar ${teacher.firstName} ${teacher.lastName}`} title="Editar" onClick={() => openEditForm(teacher)}><Pencil size={15} /></button>{teacher.isActive && <button aria-label={`Desactivar ${teacher.firstName} ${teacher.lastName}`} title="Desactivar" disabled={deactivateMutation.isPending} onClick={() => confirmDeactivation(teacher)}><UserX size={15} /></button>}</div></td>
                     </tr>
                   ))}
                 </tbody>

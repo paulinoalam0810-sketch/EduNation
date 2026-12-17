@@ -275,3 +275,116 @@ test('transfiere y recupera la propiedad sin acumular roles', async ({ browser }
     await coordinatorContext.close()
   }
 })
+
+test('permite crear, recibir y responder conversaciones entre miembros de la institución', async ({ browser }) => {
+  test.setTimeout(300_000)
+  const ownerContext = await browser.newContext()
+  const adminContext = await browser.newContext()
+  const ownerPage = await ownerContext.newPage()
+  const adminPage = await adminContext.newPage()
+  const subject = `Prueba de mensajería ${Date.now()}`
+  const initialMessage = 'Mensaje inicial de validación de mensajería.'
+  const replyMessage = 'Respuesta de validación recibida correctamente.'
+
+  try {
+    await installAuthRateLimitRetry(ownerPage)
+    await completeMfaSetupAndLogin(ownerPage, 'owner@edunation.test', true)
+    await ownerPage.goto('/messages')
+    await expectWithRateLimitWait(ownerPage.getByRole('heading', { name: 'Mensajería' })).toBeVisible()
+
+    await ownerPage.getByRole('button', { name: /Nuevo mensaje/i }).click()
+    await ownerPage.getByLabel('Asunto').fill(subject)
+    const recipientResponse = ownerPage.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname.endsWith('/api/messages/recipients')
+        && url.searchParams.get('search') === 'admin@edunation.test'
+        && response.request().method() === 'GET'
+    })
+    await ownerPage.getByLabel('Buscar destinatarios').fill('admin@edunation.test')
+    const recipientsResponse = await recipientResponse
+    expect(recipientsResponse.status()).toBe(200)
+    const recipients = await recipientsResponse.json() as Array<{ email: string }>
+    expect(recipients.some(item => item.email === 'admin@edunation.test')).toBe(true)
+    const recipient = ownerPage.locator('.messages-recipient').filter({ hasText: 'admin@edunation.test' })
+    await expectWithRateLimitWait(recipient).toBeVisible()
+    await recipient.locator('input[type="checkbox"]').check()
+    await ownerPage.getByLabel('Mensaje').fill(initialMessage)
+    await ownerPage.getByRole('button', { name: /Enviar mensaje/i }).click()
+    await expectWithRateLimitWait(ownerPage.getByRole('heading', { name: subject })).toBeVisible()
+    await expectWithRateLimitWait(ownerPage.getByText(initialMessage, { exact: true })).toBeVisible()
+
+    await installAuthRateLimitRetry(adminPage)
+    await completeMfaSetupAndLogin(adminPage, 'admin@edunation.test', true)
+    await adminPage.goto('/messages')
+    const receivedThread = adminPage.locator('.messages-thread').filter({ hasText: subject })
+    await expectWithRateLimitWait(receivedThread).toBeVisible()
+    await receivedThread.click()
+    await expectWithRateLimitWait(adminPage.getByText(initialMessage, { exact: true })).toBeVisible()
+    await adminPage.getByPlaceholder('Escribe una respuesta…').fill(replyMessage)
+    await adminPage.getByRole('button', { name: 'Enviar' }).click()
+    await expectWithRateLimitWait(adminPage.getByText(replyMessage, { exact: true })).toBeVisible()
+
+    await ownerPage.reload()
+    await ownerPage.goto('/messages')
+    const sentThread = ownerPage.locator('.messages-thread').filter({ hasText: subject })
+    await expectWithRateLimitWait(sentThread).toBeVisible()
+    await sentThread.click()
+    await expectWithRateLimitWait(ownerPage.getByText(replyMessage, { exact: true })).toBeVisible()
+  } finally {
+    await ownerContext.close()
+    await adminContext.close()
+  }
+})
+
+test('mantiene los módulos principales dentro del viewport en escritorio, tablet y móvil', async ({ page }) => {
+  test.setTimeout(300_000)
+  await installAuthRateLimitRetry(page)
+  await completeMfaSetupAndLogin(page, 'owner@edunation.test', true)
+
+  const routes = [
+    '/',
+    '/students',
+    '/teachers',
+    '/academics',
+    '/academics/sections',
+    '/academics/schedules',
+    '/enrollments',
+    '/attendance',
+    '/grades',
+    '/messages',
+    '/documents',
+    '/institution',
+    '/institution/members',
+    '/institution/roles',
+    '/finance',
+    '/privacy',
+    '/reports',
+  ]
+  const widths = [320, 375, 768, 1024, 1440]
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const route of routes) {
+      await page.goto(route)
+      await expectWithRateLimitWait(page.locator('.app-shell')).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      if (route === '/enrollments') {
+        const sampleEnrollment = page.getByRole('row').filter({ hasText: 'Mateo Estudiante' }).filter({ hasText: 'Matemáticas I' })
+        await expectWithRateLimitWait(sampleEnrollment).toContainText('Período de prueba')
+      }
+      const dimensions = await page.evaluate(() => {
+        const shell = document.querySelector('.app-shell')
+        return {
+          viewport: window.innerWidth,
+          document: document.documentElement.scrollWidth,
+          body: document.body.scrollWidth,
+          shellClient: shell?.clientWidth ?? 0,
+          shellScroll: shell?.scrollWidth ?? 0,
+        }
+      })
+      expect(dimensions.document, `${route} desborda el documento a ${width}px: ${JSON.stringify(dimensions)}`).toBeLessThanOrEqual(width)
+      expect(dimensions.body, `${route} desborda el body a ${width}px: ${JSON.stringify(dimensions)}`).toBeLessThanOrEqual(width)
+      expect(dimensions.shellScroll, `${route} desborda el contenedor principal a ${width}px: ${JSON.stringify(dimensions)}`).toBeLessThanOrEqual(dimensions.shellClient + 1)
+    }
+  }
+})

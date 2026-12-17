@@ -138,7 +138,7 @@ export function AppLayout() {
           {canManageInstitutionMembers(user) && user?.institutionId && <NavLink to="/institution/roles" onClick={() => setMenuOpen(false)} className={({ isActive }) => "nav-link " + (isActive ? "nav-link-active" : "")}>
             <ShieldCheck size={18} /><span>Roles y permisos</span>
           </NavLink>}
-          {!personalPortal && <NavLink to="/institution" onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
+          {!personalPortal && <NavLink to="/institution" end onClick={() => setMenuOpen(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'nav-link-active' : '')}>
             <Settings2 size={18} /><span>Configuración</span>
           </NavLink>}
           <div className="sidebar-help"><div className="help-icon"><BookOpen size={17} /></div><div><strong>¿Necesitas ayuda?</strong><span>Explora la guía de EduNation</span></div></div>
