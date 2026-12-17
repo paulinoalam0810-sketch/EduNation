@@ -63,6 +63,8 @@ try {
     if (!$session.token) { throw 'Teacher MFA login did not issue a session.' }
     $meHeaders = @{ Accept = 'application/json'; Authorization = "Bearer $($session.token)"; 'X-Institution-Id' = $institutionId }
     $me = Invoke-RestMethod -UseBasicParsing -Proxy $null -Uri "$base/api/auth/me" -Headers $meHeaders -TimeoutSec 20
-    if ($me.activeInstitutionId -ne $institutionId -or @($me.roles | Where-Object { $_ -eq 'Teacher' }).Count -lt 1) { throw 'Teacher /me role or institution verification failed.' }
+    $profileInstitutionId = [string]$me.activeInstitutionId
+    if ([string]::IsNullOrWhiteSpace($profileInstitutionId)) { $profileInstitutionId = [string]$me.institutionId }
+    if ($profileInstitutionId -ne $institutionId -or @($me.roles | Where-Object { $_ -eq 'Teacher' }).Count -lt 1) { throw 'Teacher /me role or institution verification failed.' }
     Write-Host 'SUCCESS: Teacher MFA reset, re-enrollment, encrypted recovery storage and production login verified.'
 } finally { $superAdmin.Password = $null; $teacher.Password = $null }
