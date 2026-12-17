@@ -122,7 +122,7 @@ export function DashboardPage() {
           <article className="panel attendance-panel">
             <div className="panel-heading"><div><h2>Asistencia del período</h2><p>{activePeriod?.name}</p></div></div>
             <div className="attendance-summary">
-              <div className="attendance-ring" style={{ background: `conic-gradient(#62bda7 0 ${presentShare}%, #f0bd75 ${presentShare}% ${absentStart}%, #e7a18c ${absentStart}% 100%)` }}>
+              <div className="attendance-ring" style={{ background: `conic-gradient(var(--en-petrol) 0 ${presentShare}%, #FDE68A ${presentShare}% ${absentStart}%, #FCA5A5 ${absentStart}% 100%)` }}>
                 <div><strong>{attendance?.attendanceRate == null ? '—' : `${attendance.attendanceRate.toFixed(1)}%`}</strong><span>Asistencia</span></div>
               </div>
               <div className="attendance-legend">

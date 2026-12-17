@@ -88,6 +88,7 @@ export function AppLayout() {
   }
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
       {menuOpen && <button className="sidebar-backdrop" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} />}
       <aside className={'sidebar ' + (menuOpen ? 'sidebar-open' : '')}>
         <div className="brand">
@@ -144,7 +145,7 @@ export function AppLayout() {
           <div className="sidebar-version">EDUNATION · VERSIÓN 0.1</div>
         </div>
       </aside>
-      <main className="main-area">
+      <main className="main-area" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMenuOpen(true)}><Menu size={21} /></button>

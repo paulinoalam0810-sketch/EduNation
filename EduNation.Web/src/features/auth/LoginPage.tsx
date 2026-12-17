@@ -97,7 +97,9 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-page">
+    <>
+      <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
+      <main className="auth-page" id="main-content" tabIndex={-1}>
       <section className="auth-brand-panel">
         <div className="auth-brand"><span className="auth-brand-mark"><GraduationCap size={25} /></span><strong>EduNation</strong></div>
         <div className="auth-brand-message">
@@ -124,8 +126,8 @@ export function LoginPage() {
 
           {step === 'credentials' || step === 'mfa' ? (
             <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submitLogin(step === 'mfa' ? selectedInstitution || undefined : undefined) }}>
-              <label>Correo electrónico<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nombre@institucion.edu" /></label>
-              <label>Contraseña<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Tu contraseña" /></label>
+              <label>Correo electrónico<input type="email" name="email" autoComplete="username" spellCheck={false} required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nombre@institucion.edu" /></label>
+              <label>Contraseña<input type="password" name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Tu contraseña" /></label>
               {step === 'mfa' && <>
                 <label>Código de autenticación<input inputMode="numeric" autoComplete="one-time-code" value={twoFactorCode} onChange={(event) => setTwoFactorCode(event.target.value)} placeholder="Código de 6 dígitos" /></label>
                 <label>Código de recuperación (alternativo)<input value={recoveryCode} onChange={(event) => setRecoveryCode(event.target.value)} placeholder="Código de recuperación" /></label>
@@ -171,6 +173,7 @@ export function LoginPage() {
           <div className="auth-copyright">© 2026 EduNation · Gestión educativa inteligente</div>
         </div>
       </section>
-    </main>
+      </main>
+    </>
   )
 }
