@@ -10,6 +10,15 @@ public sealed class AuthPersistenceRepository : IAuthPersistenceRepository
 
     public AuthPersistenceRepository(ApplicationDbContext db) => _db = db;
 
+    public Task<bool> IsTeacherAccountAsync(
+        string userId, Guid institutionId, CancellationToken cancellationToken)
+        => _db.UserInstitutions.AnyAsync(membership =>
+            membership.UserId == userId
+            && membership.InstitutionId == institutionId
+            && membership.Status == MembershipStatus.Active
+            && membership.AccountType == "Teacher",
+            cancellationToken);
+
     public async Task<bool> HasSensitiveInstitutionPermissionsAsync(
         string userId, Guid institutionId, CancellationToken cancellationToken)
     {

@@ -68,11 +68,17 @@ public sealed class AuthController : ControllerBase
             return Unauthorized();
 
         var isSuperAdmin = await _userManager.IsInRoleAsync(user, "SuperAdmin");
-        var hasInstitutionSensitivePermissions = Guid.TryParse(Request.Headers["X-Institution-Id"], out var institutionId)
-            && institutionId != Guid.Empty
+        var hasInstitutionScope = Guid.TryParse(Request.Headers["X-Institution-Id"], out var institutionId)
+            && institutionId != Guid.Empty;
+        var hasInstitutionSensitivePermissions = hasInstitutionScope
             && await _authRepository.HasSensitiveInstitutionPermissionsAsync(
                 user.Id, institutionId, HttpContext.RequestAborted);
-        if (!isSuperAdmin && !hasInstitutionSensitivePermissions) return Forbid();
+        var isTeacherAccount = hasInstitutionScope
+            && await _authRepository.IsTeacherAccountAsync(
+                user.Id, institutionId, HttpContext.RequestAborted);
+        // Teachers may enroll MFA for their own account after a platform-admin reset.
+        // This does not grant any additional institutional permissions.
+        if (!isSuperAdmin && !hasInstitutionSensitivePermissions && !isTeacherAccount) return Forbid();
         if (user.TwoFactorEnabled) return Conflict(new { error = "MFA is already enabled." });
 
         await _userManager.ResetAuthenticatorKeyAsync(user);
