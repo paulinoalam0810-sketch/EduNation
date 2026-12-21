@@ -27,6 +27,6 @@
     <ProjectReference Include="..\EduNation.Domain\EduNation.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="11.0.1" />
   </ItemGroup>
 </Project>
